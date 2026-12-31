@@ -27,7 +27,10 @@ import { formatQuestionLabel, toRoman } from "@/lib/roman";
 import { blobToDataUrl, compressImageFile, formatBytes } from "@/lib/media";
 import { deleteBlob, loadBlob, saveBlob } from "@/lib/storage";
 import { hydrateNameToken } from "@/lib/privacy";
+import { AppLanguage } from "@/lib/types";
+import { getUiStrings } from "@/lib/i18n";
 import { MathText } from "./MathText";
+import { SpeechTools } from "./SpeechTools";
 
 interface QuestionRendererProps {
   question: QuestionItem;
@@ -43,6 +46,7 @@ interface QuestionRendererProps {
   localFirstName?: string;
   showRawNameToken?: boolean;
   readerPrefs?: ReaderPrefs;
+  paperLanguage?: AppLanguage;
 }
 
 const CONFIDENCE_OPTIONS: Array<{ id: ConfidenceLevel; label: string }> = [
@@ -72,7 +76,9 @@ export function QuestionRenderer({
   localFirstName,
   showRawNameToken = false,
   readerPrefs,
+  paperLanguage = "en",
 }: QuestionRendererProps) {
+  const pt = getUiStrings(paperLanguage).paper;
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
@@ -284,6 +290,14 @@ export function QuestionRenderer({
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
           {statusChip}
+          <SpeechTools
+            text={maybeHydrate(question.prompt)}
+            language={paperLanguage}
+            uiLanguage={paperLanguage}
+            profile={null}
+            compact
+            readOnly
+          />
           {showHints && question.hint ? (
             <button
               type="button"
@@ -293,7 +307,7 @@ export function QuestionRenderer({
               style={{ padding: "0 10px", minBlockSize: "32px", color: hintOpen ? "var(--accent)" : "var(--ink-3)" }}
             >
               <Lightbulb size={14} aria-hidden="true" />
-              <span style={{ fontSize: "0.78rem" }}>Hint</span>
+              <span style={{ fontSize: "0.78rem" }}>{pt.hint}</span>
             </button>
           ) : null}
           {showScratchpad ? (
@@ -305,14 +319,14 @@ export function QuestionRenderer({
               style={{ padding: "0 10px", minBlockSize: "32px", color: scratchOpen ? "var(--accent)" : "var(--ink-3)" }}
             >
               <PenLine size={14} aria-hidden="true" />
-              <span style={{ fontSize: "0.78rem" }}>Scratchpad</span>
+              <span style={{ fontSize: "0.78rem" }}>{pt.scratchpad}</span>
             </button>
           ) : null}
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             aria-pressed={Boolean(attempt.flagged)}
-            aria-label={attempt.flagged ? "Unflag question" : "Flag question for review"}
+            aria-label={attempt.flagged ? pt.flagged : pt.flag}
             onClick={() => onChange({ ...attempt, flagged: !attempt.flagged })}
             style={{
               padding: "0 10px",
@@ -321,7 +335,7 @@ export function QuestionRenderer({
             }}
           >
             <Flag size={14} aria-hidden="true" />
-            <span style={{ fontSize: "0.78rem" }}>{attempt.flagged ? "Flagged" : "Flag"}</span>
+            <span style={{ fontSize: "0.78rem" }}>{attempt.flagged ? pt.flagged : pt.flag}</span>
           </button>
         </div>
       </div>
@@ -436,8 +450,10 @@ export function QuestionRenderer({
 
       {question.type === "msq" && question.options ? (
         <fieldset style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
-          <legend className="visually-hidden">Select all that apply for question {question.number}</legend>
-          <span className="field-hint">Select one or more options.</span>
+          <legend className="visually-hidden">{pt.msqHeading} — {question.number}</legend>
+          <span className="chip chip-accent" style={{ alignSelf: "flex-start", fontSize: "0.76rem", fontWeight: 650 }}>
+            {pt.msqHeading}
+          </span>
           {question.options.map((opt) => {
             const chosen = attempt.selectedOptions ?? [];
             const checked = chosen.includes(opt);
@@ -489,14 +505,14 @@ export function QuestionRenderer({
           }}
         >
           <label htmlFor={`box-${question.id}`} className="field-label">
-            Answer in Box
+            {pt.answerInBox}
           </label>
           <input
             id={`box-${question.id}`}
             type="text"
             className="mono"
             disabled={disabled}
-            placeholder="Type exact answer…"
+            placeholder="…"
             value={attempt.textAnswer ?? ""}
             onChange={(e) => onChange({ ...attempt, textAnswer: e.target.value })}
             style={{ maxInlineSize: "240px", borderWidth: "2px", fontWeight: 600 }}
@@ -507,13 +523,13 @@ export function QuestionRenderer({
       {question.type === "one_line" ? (
         <div className="field-group">
           <label htmlFor={`line-${question.id}`} className="field-label">
-            One-line answer
+            {pt.oneLineAnswer}
           </label>
           <input
             id={`line-${question.id}`}
             type="text"
             disabled={disabled}
-            placeholder="Keep it to one concise sentence or key phrase…"
+            placeholder="…"
             value={attempt.textAnswer ?? ""}
             onChange={(e) => onChange({ ...attempt, textAnswer: e.target.value })}
           />
@@ -523,13 +539,13 @@ export function QuestionRenderer({
       {question.type === "short" ? (
         <div className="field-group">
           <label htmlFor={`short-${question.id}`} className="field-label">
-            Short answer
+            {pt.shortAnswer}
           </label>
           <textarea
             id={`short-${question.id}`}
             rows={3}
             disabled={disabled}
-            placeholder="Write your clear explanation…"
+            placeholder="…"
             value={attempt.textAnswer ?? ""}
             onChange={(e) => onChange({ ...attempt, textAnswer: e.target.value })}
           />
@@ -539,19 +555,13 @@ export function QuestionRenderer({
       {(question.type === "long" || question.type === "proof") && !question.subParts?.length ? (
         <div className="field-group">
           <label htmlFor={`long-${question.id}`} className="field-label">
-            {question.type === "proof"
-              ? "Typed Proof / Summary (optional if uploading photo)"
-              : "Long Answer / Derivation"}
+            {question.type === "proof" ? pt.typedProof : pt.longAnswer}
           </label>
           <textarea
             id={`long-${question.id}`}
             rows={question.type === "proof" ? 4 : 5}
             disabled={disabled}
-            placeholder={
-              question.type === "proof"
-                ? "Outline key steps or attach a handwritten diagram photo below…"
-                : "Present your complete derivation or structured answer…"
-            }
+            placeholder="…"
             value={attempt.textAnswer ?? ""}
             onChange={(e) => onChange({ ...attempt, textAnswer: e.target.value })}
           />
@@ -719,7 +729,7 @@ export function QuestionRenderer({
               style={{ minBlockSize: "30px", fontSize: "0.76rem", color: "var(--accent)" }}
             >
               <UserCheck size={13} aria-hidden="true" />
-              {humanOpen ? "Close Human Grader" : "Human Grade / Override"}
+              {humanOpen ? "×" : pt.humanGrade}
             </button>
           ) : null}
         </div>
@@ -741,7 +751,7 @@ export function QuestionRenderer({
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "end" }}>
             <div className="field-group" style={{ inlineSize: "120px" }}>
               <label className="field-hint" htmlFor={`hg-score-${question.id}`}>
-                Score (max {grade.maxMarks})
+                {pt.scoreMaxLabel} (max {grade.maxMarks})
               </label>
               <input
                 id={`hg-score-${question.id}`}
@@ -755,12 +765,12 @@ export function QuestionRenderer({
             </div>
             <div className="field-group" style={{ flex: "1 1 200px" }}>
               <label className="field-hint" htmlFor={`hg-fb-${question.id}`}>
-                Examiner / Self Feedback
+                {pt.feedbackLabel}
               </label>
               <input
                 id={`hg-fb-${question.id}`}
                 type="text"
-                placeholder="Write human feedback or note partial credit reason…"
+                placeholder="…"
                 value={humanFeedback}
                 onChange={(e) => setHumanFeedback(e.target.value)}
                 style={{ minBlockSize: "36px" }}
@@ -774,7 +784,7 @@ export function QuestionRenderer({
                 setHumanOpen(false);
               }}
             >
-              Save Human Grade
+              {pt.saveHumanGrade}
             </button>
           </div>
         </div>
@@ -795,7 +805,7 @@ export function QuestionRenderer({
         >
           <span className="field-label" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.84rem" }}>
             <CheckSquare size={14} color="var(--accent)" aria-hidden="true" />
-            Step-by-Step Self-Check Rubric
+            {pt.rubricChecklist}
           </span>
           {criteria.map((c) => {
             const checked = (attempt.checkedCriteriaIds ?? []).includes(c.id);
@@ -897,7 +907,7 @@ export function QuestionRenderer({
         >
           {question.correctAnswer ? (
             <div>
-              <strong>Answer Key:</strong>{" "}
+              <strong>{pt.answerKey}:</strong>{" "}
               <span className="mono">
                 {Array.isArray(question.correctAnswer)
                   ? question.correctAnswer.join(", ")
@@ -907,12 +917,12 @@ export function QuestionRenderer({
           ) : null}
           {question.rubric ? (
             <div>
-              <strong>Rubric:</strong> <MathText text={maybeHydrate(question.rubric)} />
+              <strong>{pt.rubric}:</strong> <MathText text={maybeHydrate(question.rubric)} />
             </div>
           ) : null}
           {question.solutionSteps ? (
             <div>
-              <strong>Solution:</strong> <MathText text={maybeHydrate(question.solutionSteps)} />
+              <strong>{pt.solution}:</strong> <MathText text={maybeHydrate(question.solutionSteps)} />
             </div>
           ) : null}
         </div>

@@ -18,6 +18,19 @@ export type NumberingStyle = z.infer<typeof NumberingStyleSchema>;
 export const TimeFormatSchema = z.enum(["mm:ss", "hh:mm:ss", "compact"]);
 export type TimeFormat = z.infer<typeof TimeFormatSchema>;
 
+export const AppLanguageSchema = z.enum([
+  "en",
+  "hi",
+  "es",
+  "fr",
+  "de",
+  "ja",
+  "ar",
+  "bn",
+  "ta",
+]);
+export type AppLanguage = z.infer<typeof AppLanguageSchema>;
+
 export const QuestionTypeSchema = z.enum([
   "mcq",
   "msq",
@@ -134,6 +147,7 @@ export const ExamBlueprintSchema = z.object({
   id: z.string(),
   examName: z.string(),
   topic: z.string(),
+  language: AppLanguageSchema.optional(),
   durationMinutes: z.number().int().min(5).max(480),
   timeFormat: TimeFormatSchema.optional(),
   instructions: z.string().optional(),
@@ -201,6 +215,7 @@ export const ExamPaperSchema = z.object({
   id: z.string(),
   examName: z.string(),
   topic: z.string(),
+  language: AppLanguageSchema.optional(),
   durationMinutes: z.number().int().min(1).max(480),
   timeFormat: TimeFormatSchema.optional(),
   greetingNote: z.string().optional(),
@@ -238,6 +253,8 @@ export type PastPaperAnalysis = z.infer<typeof PastPaperAnalysisSchema>;
 
 export interface UserProfile {
   firstName: string;
+  uiLanguage?: AppLanguage;
+  defaultPaperLanguage?: AppLanguage;
   onboardingComplete: boolean;
   mode: AppMode;
   provider: ProviderId;

@@ -311,6 +311,7 @@ export async function generatePaperWithApi(params: {
       ok: true,
       paper: {
         ...parsed.paper,
+        language: params.blueprint.language ?? parsed.paper.language ?? "en",
         authorType: "ai",
         origin: "generated",
         timeFormat: params.blueprint.timeFormat ?? parsed.paper.timeFormat,

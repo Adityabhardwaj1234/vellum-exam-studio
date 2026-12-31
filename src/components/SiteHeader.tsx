@@ -5,20 +5,26 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Settings, Sparkles, X } from "lucide-react";
 import { loadProfile } from "@/lib/storage";
+import { useAppLanguage } from "@/lib/i18n";
 import styles from "./SiteHeader.module.css";
 
-const NAV_LINKS = [
-  { href: "/studio", label: "AI Studio" },
-  { href: "/create", label: "Build Paper" },
-  { href: "/library", label: "Library" },
-  { href: "/settings", label: "Settings" },
-];
-
-function NavLinksInner({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinksInner({
+  labels,
+  onNavigate,
+}: {
+  labels: { aiStudio: string; buildPaper: string; library: string; settings: string };
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
+  const items = [
+    { href: "/studio", label: labels.aiStudio },
+    { href: "/create", label: labels.buildPaper },
+    { href: "/library", label: labels.library },
+    { href: "/settings", label: labels.settings },
+  ];
   return (
     <>
-      {NAV_LINKS.map((item) => {
+      {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
@@ -37,22 +43,31 @@ function NavLinksInner({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function SiteHeader() {
+  const { t } = useAppLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [firstName, setFirstName] = useState<string>("");
 
   useEffect(() => {
     const sync = () => setFirstName(loadProfile().firstName);
-    sync();
+    const id = window.setTimeout(sync, 0);
     const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("storage", sync);
     return () => {
+      window.clearTimeout(id);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("storage", sync);
     };
   }, []);
+
+  const fallbackLinks = [
+    { href: "/studio", label: t.nav.aiStudio },
+    { href: "/create", label: t.nav.buildPaper },
+    { href: "/library", label: t.nav.library },
+    { href: "/settings", label: t.nav.settings },
+  ];
 
   return (
     <header className={`${styles.header} ${scrolled ? styles.scrolled : ""}`}>
@@ -75,13 +90,13 @@ export function SiteHeader() {
 
         <nav className={styles.desktopNav} aria-label="Primary">
           <Suspense
-            fallback={NAV_LINKS.map((item) => (
+            fallback={fallbackLinks.map((item) => (
               <Link key={item.href} href={item.href} className={styles.navLink}>
                 {item.label}
               </Link>
             ))}
           >
-            <NavLinksInner />
+            <NavLinksInner labels={t.nav} />
           </Suspense>
         </nav>
 
@@ -89,11 +104,11 @@ export function SiteHeader() {
           {firstName ? (
             <Link href="/studio" className="btn btn-primary btn-sm">
               <Sparkles size={14} strokeWidth={1.8} aria-hidden="true" />
-              <span>Open Studio</span>
+              <span>{t.nav.openStudio}</span>
             </Link>
           ) : (
             <Link href="/onboarding" className="btn btn-primary btn-sm">
-              Get Started
+              {t.nav.getStarted}
             </Link>
           )}
           <button
@@ -112,7 +127,7 @@ export function SiteHeader() {
         <nav className={styles.mobileDrawer} aria-label="Mobile navigation">
           <div className={`container ${styles.mobileLinks}`}>
             <Suspense fallback={null}>
-              <NavLinksInner onNavigate={() => setMobileOpen(false)} />
+              <NavLinksInner labels={t.nav} onNavigate={() => setMobileOpen(false)} />
             </Suspense>
             <Link
               href="/onboarding"
@@ -120,7 +135,7 @@ export function SiteHeader() {
               onClick={() => setMobileOpen(false)}
             >
               <Settings size={15} aria-hidden="true" style={{ display: "inline", marginRight: 6 }} />
-              Setup / Onboarding
+              {t.nav.setup}
             </Link>
           </div>
         </nav>

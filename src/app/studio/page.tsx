@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FolderOpen,
-  PenSquare,
+  Globe,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -20,7 +19,10 @@ import { SectionBuilder } from "@/components/SectionBuilder";
 import { PracticePaperPanel } from "@/components/PracticePaperPanel";
 import { ModalDialog } from "@/components/ModalDialog";
 import { MobileChatGuide } from "@/components/MobileChatGuide";
+import { StudioGuideBanner } from "@/components/StudioGuideBanner";
+import { SpeechTools } from "@/components/SpeechTools";
 import {
+  AppLanguage,
   DifficultyPreset,
   ExamBlueprint,
   SyllabusChapter,
@@ -31,6 +33,7 @@ import { DIFFICULTY_PRESETS, PROVIDERS } from "@/lib/providers";
 import {
   SAMPLE_DEMO_PAPER,
   SAMPLE_PAST_PAPER_ANALYSIS,
+  createExampleBlueprint,
   createStarterBlueprint,
 } from "@/lib/sampleData";
 import {
@@ -47,15 +50,17 @@ import {
   parsePastPaperAnalysisReply,
 } from "@/lib/promptBuilder";
 import { analyzePastPaperWithApi, generatePaperWithApi } from "@/lib/aiClient";
+import { LANGUAGES, useAppLanguage } from "@/lib/i18n";
 import styles from "./studio.module.css";
 
 type StudioTab = "builder" | "practice";
 
 export default function StudioPage() {
   const router = useRouter();
+  const { lang: uiLang, t } = useAppLanguage();
   const [studioTab, setStudioTab] = useState<StudioTab>("builder");
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [blueprint, setBlueprint] = useState<ExamBlueprint>(() => createStarterBlueprint());
+  const [blueprint, setBlueprint] = useState<ExamBlueprint>(() => createStarterBlueprint("en"));
   const [hydrated, setHydrated] = useState(false);
   const [savedAt, setSavedAt] = useState<string>("");
   const [chatModalOpen, setChatModalOpen] = useState(false);
@@ -76,25 +81,35 @@ export default function StudioPage() {
       const drafts = loadDrafts();
       setAllDrafts(drafts);
       const activeId = getActiveDraftId();
-      const match = drafts.find((d) => d.id === activeId) ?? drafts[0];
+      const match = drafts.find((d) => d.id === activeId);
       if (match) {
         setBlueprint(match);
       } else {
-        setBlueprint(createStarterBlueprint());
+        setBlueprint(createStarterBlueprint(p.defaultPaperLanguage ?? p.uiLanguage ?? "en"));
       }
       setHydrated(true);
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
 
+  // Only persist a draft once the user has actually typed or added something (never save empty shells)
   useEffect(() => {
     if (!hydrated) return;
-    const t = window.setTimeout(() => {
+    const isEmpty =
+      !blueprint.examName.trim() &&
+      !blueprint.topic.trim() &&
+      blueprint.chapters.length === 0 &&
+      blueprint.sections.length === 0 &&
+      !(blueprint.instructions?.trim()) &&
+      !(blueprint.syllabusNotes?.trim()) &&
+      !(blueprint.finalCustomPrompt?.trim());
+    if (isEmpty) return;
+    const timer = window.setTimeout(() => {
       saveDraft(blueprint);
       setAllDrafts(loadDrafts());
       setSavedAt("Saved locally");
-    }, 350);
-    return () => window.clearTimeout(t);
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [blueprint, hydrated]);
 
   const update = (patch: Partial<ExamBlueprint>) => {
@@ -108,6 +123,7 @@ export default function StudioPage() {
   const activeModel =
     profile?.selectedModels[activeProvider] ??
     PROVIDERS[activeProvider].fallbackModels[0].id;
+  const paperLang: AppLanguage = blueprint.language ?? "en";
 
   const totals = useMemo(() => {
     const totalQuestions = blueprint.sections.reduce((s, x) => s + x.questionCount, 0);
@@ -147,7 +163,7 @@ export default function StudioPage() {
 
   const applyPredictedBlueprint = (analysis: typeof SAMPLE_PAST_PAPER_ANALYSIS) => {
     update({
-      examName: `${analysis.examName} (Editable Blueprint)`,
+      examName: `${analysis.examName} (Editable)`,
       topic: analysis.topic,
       durationMinutes: analysis.durationMinutes,
       chapters: analysis.chapters,
@@ -157,7 +173,7 @@ export default function StudioPage() {
       difficultyCustomPrompt: analysis.difficultyNotes,
       sections: analysis.sections,
     });
-    setRefNote("Auto-filled syllabus, difficulty, sections, and marking scheme from your reference paper. Edit anything freely below!");
+    setRefNote("Auto-filled syllabus, difficulty, and marking scheme. Edit anything freely!");
   };
 
   const handleAnalyzeReference = async () => {
@@ -221,12 +237,10 @@ export default function StudioPage() {
       setGenError("Add at least one section before generating a paper.");
       return;
     }
-
     if (activeMode === "agent") {
       setChatModalOpen(true);
       return;
     }
-
     if (!activeKey) {
       setGenError(
         `No API key found for ${PROVIDERS[activeProvider].name}. Add it in Settings or switch to Mobile Chat Mode.`
@@ -264,7 +278,7 @@ export default function StudioPage() {
     <>
       <SiteHeader />
       <main id="main-content" className="container" style={{ paddingBlock: "28px 88px" }}>
-        {/* Studio Header */}
+        {/* Header */}
         <div
           style={{
             display: "flex",
@@ -272,18 +286,16 @@ export default function StudioPage() {
             alignItems: "flex-end",
             gap: "16px",
             flexWrap: "wrap",
-            marginBottom: "20px",
+            marginBottom: "18px",
           }}
         >
           <div>
-            <span className="eyebrow">Paper Studio</span>
-            <h1 style={{ fontSize: "clamp(1.8rem, 3.6vw, 2.5rem)", fontWeight: 700, marginTop: "6px" }}>
-              {studioTab === "builder" ? "Compose your exam blueprint" : "Practice your past paper"}
+            <span className="eyebrow">{t.nav.aiStudio}</span>
+            <h1 style={{ fontSize: "clamp(1.75rem, 3.4vw, 2.4rem)", fontWeight: 700, marginTop: "6px" }}>
+              {studioTab === "builder" ? t.studios.aiTitle : t.studios.practicePastTab}
             </h1>
-            <p className="field-hint" style={{ marginTop: "6px" }}>
-              {profile?.firstName
-                ? `Designed privately for ${profile.firstName} — AI receives only <name>.`
-                : "Everything auto-saves to localStorage. No account needed."}
+            <p className="field-hint" style={{ marginTop: "4px" }}>
+              {t.studios.aiSubtitle}
             </p>
           </div>
 
@@ -296,64 +308,99 @@ export default function StudioPage() {
               }}
               prefix="Generator:"
             />
-            <Link href="/settings" className="btn btn-ghost btn-sm">
-              Change in Settings
-            </Link>
-            <Link href="/create" className="btn btn-secondary btn-sm">
-              <PenSquare size={14} aria-hidden="true" />
-              Human Studio
-            </Link>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => setDraftsModalOpen(true)}
             >
               <FolderOpen size={14} aria-hidden="true" />
-              Drafts ({allDrafts.length})
+              {t.studios.draftsBtn} ({allDrafts.length})
             </button>
           </div>
         </div>
 
-        {/* Mode Segmented Switcher: New Blueprint vs Practice Your Paper */}
+        {/* Simple Beginner Guide */}
+        <StudioGuideBanner
+          title={t.studios.aiGuideTitle}
+          description={t.studios.aiGuideWhat}
+          steps={t.studios.aiGuideSteps}
+          switchHref="/create"
+          switchLabel={t.studios.switchToHuman}
+          showGuideLabel={t.common.showGuide}
+          hideGuideLabel={t.common.hideGuide}
+          loadExampleLabel={t.common.loadExample}
+          onLoadExample={() => {
+            setBlueprint(createExampleBlueprint(paperLang));
+            setRefNote("");
+            setSavedAt("Loaded example");
+          }}
+        />
+
+        {/* Mode Switcher + Quick Section Jump Bar */}
         <div
-          role="tablist"
-          aria-label="Studio mode"
           style={{
-            display: "inline-flex",
-            padding: "4px",
-            borderRadius: "var(--radius-pill)",
-            background: "var(--bg-subtle)",
-            border: "1px solid var(--border)",
-            gap: "4px",
-            marginBottom: "24px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
             flexWrap: "wrap",
+            marginBottom: "20px",
           }}
         >
-          {(
-            [
-              { id: "builder", label: "New Blueprint" },
-              { id: "practice", label: "Practice Your Paper" },
-            ] as const
-          ).map((item) => {
-            const active = studioTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStudioTab(item.id)}
-                className="btn btn-sm"
-                style={{
-                  background: active ? "var(--surface)" : "transparent",
-                  color: active ? "var(--ink)" : "var(--ink-2)",
-                  boxShadow: active ? "var(--shadow-xs)" : "none",
-                }}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          <div
+            role="tablist"
+            aria-label="Studio mode"
+            style={{
+              display: "inline-flex",
+              padding: "4px",
+              borderRadius: "var(--radius-pill)",
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border)",
+              gap: "4px",
+            }}
+          >
+            {(
+              [
+                { id: "builder", label: t.studios.newBlueprintTab },
+                { id: "practice", label: t.studios.practicePastTab },
+              ] as const
+            ).map((item) => {
+              const active = studioTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStudioTab(item.id)}
+                  className="btn btn-sm"
+                  style={{
+                    background: active ? "var(--surface)" : "transparent",
+                    color: active ? "var(--ink)" : "var(--ink-2)",
+                    boxShadow: active ? "var(--shadow-xs)" : "none",
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {studioTab === "builder" ? (
+            <nav aria-label="Jump to section" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              {[
+                { id: "sec-basics", label: "1. Basics" },
+                { id: "sec-syllabus", label: "2. Syllabus" },
+                { id: "sec-difficulty", label: "3. Difficulty" },
+                { id: "sec-structure", label: "4. Sections" },
+                { id: "sec-notes", label: "5. Final Notes" },
+              ].map((j) => (
+                <a key={j.id} href={`#${j.id}`} className="chip" style={{ textDecoration: "none", fontSize: "0.75rem" }}>
+                  {j.label}
+                </a>
+              ))}
+            </nav>
+          ) : null}
         </div>
 
         {studioTab === "practice" ? (
@@ -364,66 +411,22 @@ export default function StudioPage() {
             model={activeModel}
             firstName={profile?.firstName}
             onGenerateSimilar={(simBlueprint) => {
-              setBlueprint(simBlueprint);
-              saveDraft(simBlueprint);
+              setBlueprint({ ...simBlueprint, language: paperLang });
+              saveDraft({ ...simBlueprint, language: paperLang });
               setStudioTab("builder");
-              setRefNote("Loaded predicted syllabus, difficulty, and marking rules from your past paper — adjust anything freely, then generate!");
+              setRefNote("Loaded predicted syllabus, difficulty, and marking rules — adjust freely, then generate!");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           />
         ) : (
           <div className={styles.layout}>
             <div className={styles.mainCol}>
-              {/* Optional Reference Paper Auto-Fill */}
-              <section className={`surface-card ${styles.card}`} style={{ background: "var(--paper)" }}>
+              {/* 1. Basics & Paper Language */}
+              <section id="sec-basics" className={`surface-card ${styles.card}`}>
                 <div className={styles.cardHeader}>
                   <div>
-                    <span className="eyebrow">Optional · Reference Paper</span>
-                    <h2 className={styles.cardTitle}>Upload a Reference Paper to Auto-Fill &amp; Edit</h2>
-                    <p className="field-hint" style={{ marginTop: "3px" }}>
-                      Attach a sample or past paper to predict sections, difficulty, and marking logic automatically—then customize every detail yourself.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => applyPredictedBlueprint(SAMPLE_PAST_PAPER_ANALYSIS)}
-                  >
-                    Try Demo Auto-Fill
-                  </button>
-                </div>
-
-                <FileDropzone
-                  attachments={blueprint.referenceAttachments ?? []}
-                  onChange={(next) => update({ referenceAttachments: next })}
-                  title="Attach a reference paper (PDF or page photos)"
-                  helper="Optional style & structure anchor. Kept privately in IndexedDB."
-                />
-
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={refBusy}
-                    onClick={() => void handleAnalyzeReference()}
-                  >
-                    <Wand2 size={14} aria-hidden="true" />
-                    {refBusy ? "Reading reference…" : "Auto-Fill Sections & Scheme from Reference"}
-                  </button>
-                  {refNote ? (
-                    <span role="status" className="field-hint" style={{ color: "var(--success)", fontWeight: 520 }}>
-                      {refNote}
-                    </span>
-                  ) : null}
-                </div>
-              </section>
-
-              {/* 1. Exam Identity */}
-              <section className={`surface-card ${styles.card}`}>
-                <div className={styles.cardHeader}>
-                  <div>
-                    <span className="eyebrow">01 · Identity</span>
-                    <h2 className={styles.cardTitle}>Exam Name &amp; Topic</h2>
+                    <span className="eyebrow">01 · Basics</span>
+                    <h2 className={styles.cardTitle}>Exam Name, Subject &amp; Language</h2>
                   </div>
                   {savedAt ? (
                     <span className="chip chip-success" style={{ fontSize: "0.74rem" }}>
@@ -431,41 +434,55 @@ export default function StudioPage() {
                     </span>
                   ) : null}
                 </div>
+
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
                     gap: "14px",
                   }}
                 >
                   <div className="field-group">
-                    <label htmlFor="exam-name" className="field-label">
-                      Exam Name
-                    </label>
+                    <label htmlFor="exam-name" className="field-label">{t.studios.examName}</label>
                     <input
                       id="exam-name"
                       type="text"
-                      placeholder="e.g. Electrostatics Mock #3"
+                      placeholder="e.g. Organic Chemistry Unit Test"
                       value={blueprint.examName}
                       onChange={(e) => update({ examName: e.target.value })}
                     />
                   </div>
                   <div className="field-group">
-                    <label htmlFor="exam-topic" className="field-label">
-                      Topic / Subject
-                    </label>
+                    <label htmlFor="exam-topic" className="field-label">{t.studios.topic}</label>
                     <input
                       id="exam-topic"
                       type="text"
-                      placeholder="e.g. Electric Fields & Potential"
+                      placeholder="e.g. Carbonyl Compounds"
                       value={blueprint.topic}
                       onChange={(e) => update({ topic: e.target.value })}
                     />
                   </div>
-                  <div className="field-group" style={{ maxWidth: "160px" }}>
-                    <label htmlFor="exam-duration" className="field-label">
-                      Duration (min)
+                  <div className="field-group">
+                    <label htmlFor="paper-language" className="field-label" style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                      <Globe size={13} aria-hidden="true" /> Paper Language
                     </label>
+                    <select
+                      id="paper-language"
+                      value={paperLang}
+                      onChange={(e) => update({ language: e.target.value as AppLanguage })}
+                    >
+                      {LANGUAGES.map((l) => (
+                        <option key={l.code} value={l.code}>
+                          {l.nativeName} ({l.name})
+                        </option>
+                      ))}
+                    </select>
+                    <span className="field-hint" style={{ fontSize: "0.72rem" }}>
+                      {t.studios.paperLanguageHelp}
+                    </span>
+                  </div>
+                  <div className="field-group" style={{ maxWidth: "150px" }}>
+                    <label htmlFor="exam-duration" className="field-label">{t.studios.duration}</label>
                     <input
                       id="exam-duration"
                       type="number"
@@ -473,51 +490,53 @@ export default function StudioPage() {
                       max={480}
                       value={blueprint.durationMinutes}
                       onChange={(e) =>
-                        update({ durationMinutes: Math.max(5, Number(e.target.value) || 45) })
+                        update({ durationMinutes: Math.max(5, Number(e.target.value) || 60) })
                       }
                     />
                   </div>
-                  <div className="field-group" style={{ maxWidth: "180px" }}>
-                    <label htmlFor="exam-time-format" className="field-label">
-                      Timer Format
-                    </label>
+                  <div className="field-group" style={{ maxWidth: "175px" }}>
+                    <label htmlFor="exam-time-format" className="field-label">{t.studios.timerFormat}</label>
                     <select
                       id="exam-time-format"
                       value={blueprint.timeFormat ?? "mm:ss"}
                       onChange={(e) => update({ timeFormat: e.target.value as TimeFormat })}
                     >
-                      <option value="mm:ss">MM:SS (e.g. 45:00)</option>
-                      <option value="hh:mm:ss">HH:MM:SS (01:30:00)</option>
-                      <option value="compact">Compact (1h 30m)</option>
+                      <option value="mm:ss">MM:SS (60:00)</option>
+                      <option value="hh:mm:ss">HH:MM:SS (01:00:00)</option>
+                      <option value="compact">Compact (1h 0m)</option>
                     </select>
                   </div>
                 </div>
+
                 <div className="field-group">
-                  <label htmlFor="exam-instructions" className="field-label">
-                    Exam Header Instructions (Optional)
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                    <label htmlFor="exam-instructions" className="field-label">{t.studios.instructions}</label>
+                    <SpeechTools
+                      text={blueprint.instructions ?? ""}
+                      language={paperLang}
+                      uiLanguage={uiLang}
+                      profile={profile}
+                      onTranscript={(txt) =>
+                        update({ instructions: `${blueprint.instructions ? `${blueprint.instructions} ` : ""}${txt}` })
+                      }
+                    />
+                  </div>
                   <input
                     id="exam-instructions"
                     type="text"
-                    placeholder="e.g. Round box answers to 2 decimals. Use LaTeX $...$ in notes if helpful."
+                    placeholder="e.g. Write clean units. Diagrams welcome for proofs."
                     value={blueprint.instructions ?? ""}
                     onChange={(e) => update({ instructions: e.target.value })}
                   />
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "16px",
-                    paddingTop: "4px",
-                  }}
-                >
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", paddingTop: "2px" }}>
                   {(
                     [
                       { key: "preventSelection", label: "Block text selection & copy" },
-                      { key: "shieldOnBlur", label: "Blur shield on tab switch / capture keys" },
-                      { key: "watermark", label: "Subtle session watermark" },
-                      { key: "blockPrintShortcut", label: "Block Cmd/Ctrl+P shortcut" },
+                      { key: "shieldOnBlur", label: "Blur shield on tab switch" },
+                      { key: "watermark", label: "Session watermark" },
+                      { key: "blockPrintShortcut", label: "Block Cmd/Ctrl+P" },
                     ] as const
                   ).map((item) => {
                     const sec = blueprint.security ?? {
@@ -527,28 +546,11 @@ export default function StudioPage() {
                       blockPrintShortcut: false,
                     };
                     return (
-                      <label
-                        key={item.key}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "7px",
-                          fontSize: "0.83rem",
-                          cursor: "pointer",
-                          color: "var(--ink-2)",
-                        }}
-                      >
+                      <label key={item.key} style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.82rem", cursor: "pointer", color: "var(--ink-2)" }}>
                         <input
                           type="checkbox"
                           checked={sec[item.key]}
-                          onChange={(e) =>
-                            update({
-                              security: {
-                                ...sec,
-                                [item.key]: e.target.checked,
-                              },
-                            })
-                          }
+                          onChange={(e) => update({ security: { ...sec, [item.key]: e.target.checked } })}
                         />
                         {item.label}
                       </label>
@@ -557,80 +559,92 @@ export default function StudioPage() {
                 </div>
               </section>
 
-              {/* 2. Syllabus & Books + File Upload */}
-              <section className={`surface-card ${styles.card}`}>
+              {/* 2. Syllabus & Optional Reference Paper */}
+              <section id="sec-syllabus" className={`surface-card ${styles.card}`}>
                 <div className={styles.cardHeader}>
                   <div>
                     <span className="eyebrow">02 · Syllabus</span>
-                    <h2 className={styles.cardTitle}>Chapters, Reference Books &amp; Uploads</h2>
+                    <h2 className={styles.cardTitle}>Chapters, Books &amp; Uploads</h2>
                   </div>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={addChapter}>
-                    <Plus size={14} aria-hidden="true" />
-                    Add Chapter
+                    <Plus size={14} aria-hidden="true" /> Add Chapter
                   </button>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {blueprint.chapters.map((ch, idx) => (
-                    <div key={ch.id} className={styles.chapterRow}>
-                      <input
-                        type="text"
-                        aria-label={`Chapter ${idx + 1} name`}
-                        placeholder="Chapter name"
-                        value={ch.chapter}
-                        onChange={(e) => updateChapter(ch.id, { chapter: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        aria-label={`Chapter ${idx + 1} reference book`}
-                        placeholder="Book / source"
-                        value={ch.referenceBook}
-                        onChange={(e) => updateChapter(ch.id, { referenceBook: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        aria-label={`Chapter ${idx + 1} pages or where to find`}
-                        placeholder="Where to find (pp. / §)"
-                        value={ch.whereToFind}
-                        onChange={(e) => updateChapter(ch.id, { whereToFind: e.target.value })}
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        aria-label={`Chapter ${idx + 1} weightage percent`}
-                        placeholder="%"
-                        className="mono"
-                        value={ch.weightage ?? ""}
-                        onChange={(e) =>
-                          updateChapter(ch.id, {
-                            weightage: e.target.value ? Number(e.target.value) : undefined,
-                          })
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label="Remove chapter"
-                        onClick={() =>
-                          update({ chapters: blueprint.chapters.filter((x) => x.id !== ch.id) })
-                        }
-                        style={{ padding: 0, inlineSize: "34px", color: "var(--ink-3)" }}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                {blueprint.chapters.length === 0 ? (
+                  <p className="field-hint">
+                    No chapters added yet — add chapters above or attach your syllabus PDF/photos below.
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    {blueprint.chapters.map((ch, idx) => (
+                      <div key={ch.id} className={styles.chapterRow}>
+                        <input
+                          type="text"
+                          aria-label={`Chapter ${idx + 1} name`}
+                          placeholder="Chapter name"
+                          value={ch.chapter}
+                          onChange={(e) => updateChapter(ch.id, { chapter: e.target.value })}
+                        />
+                        <input
+                          type="text"
+                          aria-label={`Chapter ${idx + 1} reference book`}
+                          placeholder="Book / source"
+                          value={ch.referenceBook}
+                          onChange={(e) => updateChapter(ch.id, { referenceBook: e.target.value })}
+                        />
+                        <input
+                          type="text"
+                          aria-label={`Chapter ${idx + 1} pages or where to find`}
+                          placeholder="Where to find (pp. / §)"
+                          value={ch.whereToFind}
+                          onChange={(e) => updateChapter(ch.id, { whereToFind: e.target.value })}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          aria-label={`Chapter ${idx + 1} weightage percent`}
+                          placeholder="%"
+                          className="mono"
+                          value={ch.weightage ?? ""}
+                          onChange={(e) =>
+                            updateChapter(ch.id, {
+                              weightage: e.target.value ? Number(e.target.value) : undefined,
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label="Remove chapter"
+                          onClick={() => update({ chapters: blueprint.chapters.filter((x) => x.id !== ch.id) })}
+                          style={{ padding: 0, inlineSize: "34px", color: "var(--ink-3)" }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="field-group">
-                  <label htmlFor="syllabus-notes" className="field-label">
-                    Syllabus Notes / Exclusions
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                    <label htmlFor="syllabus-notes" className="field-label">Syllabus Notes / Exclusions</label>
+                    <SpeechTools
+                      text={blueprint.syllabusNotes ?? ""}
+                      language={paperLang}
+                      uiLanguage={uiLang}
+                      profile={profile}
+                      onTranscript={(txt) =>
+                        update({ syllabusNotes: `${blueprint.syllabusNotes ? `${blueprint.syllabusNotes} ` : ""}${txt}` })
+                      }
+                    />
+                  </div>
                   <textarea
                     id="syllabus-notes"
                     rows={2}
-                    placeholder="List specific sub-topics to emphasize or exclude…"
+                    placeholder="Optional sub-topics to focus on or skip…"
                     value={blueprint.syllabusNotes ?? ""}
                     onChange={(e) => update({ syllabusNotes: e.target.value })}
                   />
@@ -640,13 +654,50 @@ export default function StudioPage() {
                   attachments={blueprint.attachments ?? []}
                   onChange={(next) => update({ attachments: next })}
                 />
+
+                <details style={{ borderTop: "1px solid var(--border)", paddingTop: "12px" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: "0.9rem" }}>
+                    Optional: Upload a Reference Paper to Auto-Fill Structure
+                  </summary>
+                  <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <FileDropzone
+                      attachments={blueprint.referenceAttachments ?? []}
+                      onChange={(next) => update({ referenceAttachments: next })}
+                      title="Attach a reference paper (PDF or photos)"
+                      helper="Mirror its sections and marking logic while creating fresh questions."
+                    />
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={refBusy}
+                        onClick={() => void handleAnalyzeReference()}
+                      >
+                        <Wand2 size={14} aria-hidden="true" />
+                        {refBusy ? "Reading reference…" : "Auto-Fill from Reference"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => applyPredictedBlueprint(SAMPLE_PAST_PAPER_ANALYSIS)}
+                      >
+                        Preview Demo Auto-Fill
+                      </button>
+                      {refNote ? (
+                        <span role="status" className="field-hint" style={{ color: "var(--success)", fontWeight: 520 }}>
+                          {refNote}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </details>
               </section>
 
               {/* 3. Difficulty */}
-              <section className={`surface-card ${styles.card}`}>
+              <section id="sec-difficulty" className={`surface-card ${styles.card}`}>
                 <div>
                   <span className="eyebrow">03 · Difficulty</span>
-                  <h2 className={styles.cardTitle}>Calibrate Rigor &amp; Tone</h2>
+                  <h2 className={styles.cardTitle}>Calibrate Rigor</h2>
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -669,7 +720,7 @@ export default function StudioPage() {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
                     gap: "12px",
                     padding: "14px",
                     borderRadius: "var(--radius-sm)",
@@ -688,9 +739,7 @@ export default function StudioPage() {
                     <div key={item.key} className="field-group">
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem" }}>
                         <label htmlFor={`diff-${item.key}`}>{item.label}</label>
-                        <span className="mono" style={{ fontWeight: 620 }}>
-                          {blueprint.difficultyMix[item.key]}%
-                        </span>
+                        <span className="mono" style={{ fontWeight: 620 }}>{blueprint.difficultyMix[item.key]}%</span>
                       </div>
                       <input
                         id={`diff-${item.key}`}
@@ -702,10 +751,7 @@ export default function StudioPage() {
                         onChange={(e) =>
                           update({
                             difficultyPreset: "custom",
-                            difficultyMix: {
-                              ...blueprint.difficultyMix,
-                              [item.key]: Number(e.target.value),
-                            },
+                            difficultyMix: { ...blueprint.difficultyMix, [item.key]: Number(e.target.value) },
                           })
                         }
                       />
@@ -714,26 +760,35 @@ export default function StudioPage() {
                 </div>
 
                 <div className="field-group">
-                  <label htmlFor="diff-custom" className="field-label">
-                    Custom Difficulty Prompt (Optional)
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                    <label htmlFor="diff-custom" className="field-label">Custom Difficulty Prompt (Optional)</label>
+                    <SpeechTools
+                      text={blueprint.difficultyCustomPrompt ?? ""}
+                      language={paperLang}
+                      uiLanguage={uiLang}
+                      profile={profile}
+                      onTranscript={(txt) =>
+                        update({ difficultyCustomPrompt: `${blueprint.difficultyCustomPrompt ? `${blueprint.difficultyCustomPrompt} ` : ""}${txt}` })
+                      }
+                    />
+                  </div>
                   <textarea
                     id="diff-custom"
                     rows={2}
-                    placeholder="e.g. Emphasize conceptual traps and edge cases; avoid repetitive formula plug-ins."
+                    placeholder="e.g. Emphasize conceptual traps rather than lengthy arithmetic…"
                     value={blueprint.difficultyCustomPrompt ?? ""}
                     onChange={(e) => update({ difficultyCustomPrompt: e.target.value })}
                   />
                 </div>
               </section>
 
-              {/* 4. Paper Type, Dynamic Sections & Full Custom Marking Engine */}
-              <section className={`surface-card ${styles.card}`}>
+              {/* 4. Paper Structure & Custom Marking */}
+              <section id="sec-structure" className={`surface-card ${styles.card}`}>
                 <div>
-                  <span className="eyebrow">04 · Paper Structure</span>
-                  <h2 className={styles.cardTitle}>Dynamic Sections &amp; Full Custom Marking Engine</h2>
+                  <span className="eyebrow">04 · Sections &amp; Marking</span>
+                  <h2 className={styles.cardTitle}>Build Your Question Structure</h2>
                   <p className="field-hint" style={{ marginTop: "4px" }}>
-                    Build any marking rule—linear, positive or negative wrong marks, grace misses, section floors/caps, completion bonuses, rubric step weights, or custom formulas—and test it live.
+                    Add MCQ, Multi-Select (one or more options is/are correct), Box, Fill, or Proof sections with any marking rule.
                   </p>
                 </div>
 
@@ -748,24 +803,30 @@ export default function StudioPage() {
                 />
               </section>
 
-              {/* 5. Final Custom Prompt */}
-              <section className={`surface-card ${styles.card}`}>
-                <div>
-                  <span className="eyebrow">05 · Final Direction</span>
-                  <h2 className={styles.cardTitle}>Final Custom Prompt (Optional)</h2>
-                </div>
-                <div className="field-group">
-                  <label htmlFor="final-prompt" className="field-label">
-                    Extra formatting, style, or notation constraints
-                  </label>
-                  <textarea
-                    id="final-prompt"
-                    rows={3}
-                    placeholder="e.g. Use SI units throughout, include real-world engineering contexts, and keep hints subtle."
-                    value={blueprint.finalCustomPrompt ?? ""}
-                    onChange={(e) => update({ finalCustomPrompt: e.target.value })}
+              {/* 5. Final Notes */}
+              <section id="sec-notes" className={`surface-card ${styles.card}`}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                  <div>
+                    <span className="eyebrow">05 · Optional Direction</span>
+                    <h2 className={styles.cardTitle}>Final Custom Prompt</h2>
+                  </div>
+                  <SpeechTools
+                    text={blueprint.finalCustomPrompt ?? ""}
+                    language={paperLang}
+                    uiLanguage={uiLang}
+                    profile={profile}
+                    onTranscript={(txt) =>
+                      update({ finalCustomPrompt: `${blueprint.finalCustomPrompt ? `${blueprint.finalCustomPrompt} ` : ""}${txt}` })
+                    }
                   />
                 </div>
+                <textarea
+                  id="final-prompt"
+                  rows={3}
+                  placeholder="Extra formatting, SI units, style, or notation constraints…"
+                  value={blueprint.finalCustomPrompt ?? ""}
+                  onChange={(e) => update({ finalCustomPrompt: e.target.value })}
+                />
               </section>
             </div>
 
@@ -774,26 +835,24 @@ export default function StudioPage() {
               <span className="eyebrow">Blueprint Summary</span>
               <div>
                 <div className={styles.statRow}>
+                  <span style={{ color: "var(--ink-2)" }}>Paper Language</span>
+                  <span className="chip">{LANGUAGES.find((l) => l.code === paperLang)?.nativeName ?? paperLang}</span>
+                </div>
+                <div className={styles.statRow}>
                   <span style={{ color: "var(--ink-2)" }}>Sections</span>
                   <span className="mono" style={{ fontWeight: 650 }}>{totals.sections}</span>
                 </div>
                 <div className={styles.statRow}>
-                  <span style={{ color: "var(--ink-2)" }}>Total Questions</span>
+                  <span style={{ color: "var(--ink-2)" }}>Questions</span>
                   <span className="mono" style={{ fontWeight: 650 }}>{totals.questions}</span>
                 </div>
                 <div className={styles.statRow}>
                   <span style={{ color: "var(--ink-2)" }}>Max Marks</span>
                   <span className="mono" style={{ fontWeight: 650 }}>{totals.maxMarks}</span>
                 </div>
-                <div className={styles.statRow}>
+                <div className={styles.statRow} style={{ borderBottom: "none" }}>
                   <span style={{ color: "var(--ink-2)" }}>Duration</span>
                   <span className="mono" style={{ fontWeight: 650 }}>{blueprint.durationMinutes} min</span>
-                </div>
-                <div className={styles.statRow} style={{ borderBottom: "none" }}>
-                  <span style={{ color: "var(--ink-2)" }}>Attached Files</span>
-                  <span className="mono" style={{ fontWeight: 650 }}>
-                    {(blueprint.attachments?.length ?? 0) + (blueprint.referenceAttachments?.length ?? 0)}
-                  </span>
                 </div>
               </div>
 
@@ -810,19 +869,14 @@ export default function StudioPage() {
                 }}
               >
                 <ShieldCheck size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
-                <span>Privacy locked: AI sees &lt;name&gt;, never your real name.</span>
+                <span>AI sees &lt;name&gt;, never your real name.</span>
               </div>
 
               {genError ? (
-                <p role="alert" style={{ color: "var(--danger)", fontSize: "0.82rem" }}>
-                  {genError}
-                </p>
+                <p role="alert" style={{ color: "var(--danger)", fontSize: "0.82rem" }}>{genError}</p>
               ) : null}
-
               {genStage ? (
-                <p role="status" className="field-hint mono" style={{ color: "var(--accent)" }}>
-                  {genStage}
-                </p>
+                <p role="status" className="field-hint mono" style={{ color: "var(--accent)" }}>{genStage}</p>
               ) : null}
 
               <button
@@ -834,10 +888,10 @@ export default function StudioPage() {
               >
                 <Sparkles size={16} aria-hidden="true" />
                 {genBusy
-                  ? "Generating Paper…"
+                  ? "Generating…"
                   : activeMode === "api"
                   ? `Generate via ${PROVIDERS[activeProvider].shortName}`
-                  : "Prepare Mobile Chat Brief"}
+                  : "Prepare Chat Brief"}
               </button>
 
               <button
@@ -855,7 +909,6 @@ export default function StudioPage() {
           </div>
         )}
 
-        {/* Mobile Chat Brief Modal (Agent Mode) */}
         <ModalDialog
           open={chatModalOpen}
           onClose={() => setChatModalOpen(false)}
@@ -866,16 +919,10 @@ export default function StudioPage() {
           <MobileChatGuide
             provider={activeProvider}
             promptText={generatedPrompt}
-            attachments={[
-              ...(blueprint.attachments ?? []),
-              ...(blueprint.referenceAttachments ?? []),
-            ]}
+            attachments={[...(blueprint.attachments ?? []), ...(blueprint.referenceAttachments ?? [])]}
             pasteError={pasteError}
             onPasteReply={(raw) => {
-              const parsed = parseGeneratedPaperReply(raw, {
-                mode: "agent",
-                provider: activeProvider,
-              });
+              const parsed = parseGeneratedPaperReply(raw, { mode: "agent", provider: activeProvider });
               if (!parsed.ok) {
                 setPasteError(parsed.error);
                 return;
@@ -883,6 +930,7 @@ export default function StudioPage() {
               setPasteError("");
               const withBlueprint = {
                 ...parsed.paper,
+                language: blueprint.language ?? parsed.paper.language ?? "en",
                 authorType: "ai" as const,
                 origin: "generated" as const,
                 timeFormat: blueprint.timeFormat ?? parsed.paper.timeFormat,
@@ -896,7 +944,6 @@ export default function StudioPage() {
           />
         </ModalDialog>
 
-        {/* Reference Paper Auto-Fill Modal (Agent Mode) */}
         <ModalDialog
           open={refModalOpen}
           onClose={() => setRefModalOpen(false)}
@@ -912,10 +959,7 @@ export default function StudioPage() {
             ctaLabel="Apply to Editable Blueprint"
             pasteError={pasteError}
             onPasteReply={(raw) => {
-              const parsed = parsePastPaperAnalysisReply(raw, {
-                mode: "agent",
-                provider: activeProvider,
-              });
+              const parsed = parsePastPaperAnalysisReply(raw, { mode: "agent", provider: activeProvider });
               if (!parsed.ok) {
                 setPasteError(parsed.error);
                 return;
@@ -927,50 +971,53 @@ export default function StudioPage() {
           />
         </ModalDialog>
 
-        {/* Drafts Switcher Modal */}
         <ModalDialog
           open={draftsModalOpen}
           onClose={() => setDraftsModalOpen(false)}
-          title="Saved Drafts"
-          subtitle="Switch between blueprints or start fresh."
+          title="Saved AI Blueprint Drafts"
+          subtitle="Switch between drafts or start a truly blank blueprint."
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                const fresh = createStarterBlueprint();
+                const fresh = createStarterBlueprint(profile?.defaultPaperLanguage ?? uiLang);
                 setBlueprint(fresh);
-                saveDraft(fresh);
                 setDraftsModalOpen(false);
+                setSavedAt("");
               }}
             >
-              <Plus size={15} aria-hidden="true" /> New Blank Blueprint
+              <Plus size={15} aria-hidden="true" /> {t.common.startBlank}
             </button>
-            {allDrafts.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => {
-                  setBlueprint(d);
-                  setStudioTab("builder");
-                  setDraftsModalOpen(false);
-                }}
-                style={{
-                  textAlign: "left",
-                  padding: "12px 14px",
-                  borderRadius: "var(--radius-sm)",
-                  border: `1px solid ${d.id === blueprint.id ? "var(--accent)" : "var(--border)"}`,
-                  background: d.id === blueprint.id ? "var(--accent-soft)" : "var(--surface)",
-                  cursor: "pointer",
-                }}
-              >
-                <div style={{ fontWeight: 600 }}>{d.examName || "Untitled Draft"}</div>
-                <div className="field-hint">
-                  {d.topic} · {d.sections.length} section{d.sections.length === 1 ? "" : "s"}
-                </div>
-              </button>
-            ))}
+            {allDrafts.length === 0 ? (
+              <p className="field-hint">No saved drafts yet — drafts save automatically as you type.</p>
+            ) : (
+              allDrafts.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => {
+                    setBlueprint(d);
+                    setStudioTab("builder");
+                    setDraftsModalOpen(false);
+                  }}
+                  style={{
+                    textAlign: "left",
+                    padding: "12px 14px",
+                    borderRadius: "var(--radius-sm)",
+                    border: `1px solid ${d.id === blueprint.id ? "var(--accent)" : "var(--border)"}`,
+                    background: d.id === blueprint.id ? "var(--accent-soft)" : "var(--surface)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ fontWeight: 600 }}>{d.examName || "Untitled Draft"}</div>
+                  <div className="field-hint">
+                    {d.topic || "No topic"} · {d.sections.length} section{d.sections.length === 1 ? "" : "s"}
+                  </div>
+                </button>
+              ))
+            )}
           </div>
         </ModalDialog>
       </main>

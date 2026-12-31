@@ -17,6 +17,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { ProviderGlyph } from "@/components/ProviderGlyph";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
+  AppLanguage,
   AppMode,
   ColorSchemePref,
   ModelInfo,
@@ -38,11 +39,20 @@ import {
 import { normalizeFirstName } from "@/lib/privacy";
 import { fetchProviderModels } from "@/lib/aiClient";
 import { formatBytes } from "@/lib/media";
+import {
+  LANGUAGES,
+  broadcastLanguageChange,
+  resolveLanguage,
+  useAppLanguage,
+} from "@/lib/i18n";
 
 export default function SettingsPage() {
+  const { t } = useAppLanguage();
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [firstName, setFirstName] = useState("");
+  const [uiLanguage, setUiLanguage] = useState<AppLanguage>("en");
+  const [defaultPaperLanguage, setDefaultPaperLanguage] = useState<AppLanguage>("en");
   const [mode, setMode] = useState<AppMode>("agent");
   const [provider, setProvider] = useState<ProviderId>("claude");
   const [apiKey, setApiKey] = useState("");
@@ -62,10 +72,12 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const p = loadProfile();
       setProfile(p);
       setFirstName(p.firstName);
+      setUiLanguage(resolveLanguage(p.uiLanguage));
+      setDefaultPaperLanguage(resolveLanguage(p.defaultPaperLanguage ?? p.uiLanguage));
       setMode(p.mode);
       setProvider(p.provider);
       setApiKey(p.apiKeys[p.provider] ?? "");
@@ -75,7 +87,7 @@ export default function SettingsPage() {
       setScheme(loadColorSchemePref());
       void loadStats();
     }, 0);
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const switchProvider = (next: ProviderId) => {
@@ -86,6 +98,15 @@ export default function SettingsPage() {
     setModels(m);
     setSelectedModel(p.selectedModels[next] ?? m[0]?.id ?? "");
     setStatus("");
+  };
+
+  const handleUiLangChange = (next: AppLanguage) => {
+    setUiLanguage(next);
+    const base = profile ?? loadProfile();
+    const updated: UserProfile = { ...base, uiLanguage: next, updatedAt: Date.now() };
+    saveProfile(updated);
+    setProfile(updated);
+    broadcastLanguageChange(next);
   };
 
   const handleFetchModels = async () => {
@@ -109,6 +130,8 @@ export default function SettingsPage() {
     const next: UserProfile = {
       ...base,
       firstName: normalizeFirstName(firstName),
+      uiLanguage,
+      defaultPaperLanguage,
       mode,
       provider,
       onboardingComplete: true,
@@ -128,6 +151,7 @@ export default function SettingsPage() {
     };
     saveProfile(next);
     setProfile(next);
+    broadcastLanguageChange(uiLanguage);
     setStatus("Settings saved to localStorage.");
     void loadStats();
   };
@@ -154,15 +178,70 @@ export default function SettingsPage() {
       <SiteHeader />
       <main id="main-content" className="container" style={{ maxWidth: "820px", paddingBlock: "32px 84px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <div>
-          <span className="eyebrow">Preferences &amp; Keys</span>
+          <span className="eyebrow">{t.settings.eyebrow}</span>
           <h1 style={{ fontSize: "clamp(1.8rem, 3.6vw, 2.5rem)", fontWeight: 700, marginTop: "6px" }}>
-            Settings
+            {t.settings.title}
           </h1>
         </div>
 
+        {/* App Language & Default Paper Language */}
+        <section className="surface-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <h2 style={{ fontSize: "1.12rem", fontWeight: 640 }}>{t.settings.appLanguageTitle}</h2>
+          <p className="field-hint">{t.settings.appLanguageSub}</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+            <div className="field-group">
+              <label htmlFor="settings-ui-lang" className="field-label">
+                {t.settings.appLanguageTitle}
+              </label>
+              <select
+                id="settings-ui-lang"
+                value={uiLanguage}
+                onChange={(e) => handleUiLangChange(e.target.value as AppLanguage)}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.nativeName} ({l.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field-group">
+              <label htmlFor="settings-paper-lang" className="field-label">
+                Default Paper Language
+              </label>
+              <select
+                id="settings-paper-lang"
+                value={defaultPaperLanguage}
+                onChange={(e) => setDefaultPaperLanguage(e.target.value as AppLanguage)}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.nativeName} ({l.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* Voice Transcription & Read-Aloud */}
+        <section className="surface-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "8px" }}>
+          <h2 style={{ fontSize: "1.12rem", fontWeight: 640 }}>{t.settings.speechTitle}</h2>
+          <p className="field-hint">{t.settings.speechSub}</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
+            <span className={`chip ${profile?.apiKeys?.openai?.trim() ? "chip-success" : ""}`}>
+              OpenAI Whisper / TTS: {profile?.apiKeys?.openai?.trim() ? "Key saved" : "No key"}
+            </span>
+            <span className={`chip ${profile?.apiKeys?.gemini?.trim() ? "chip-success" : ""}`}>
+              Gemini Audio Transcription: {profile?.apiKeys?.gemini?.trim() ? "Key saved" : "No key"}
+            </span>
+            <span className="chip chip-accent">Browser TTS always available</span>
+          </div>
+        </section>
+
         {/* Profile */}
         <section className="surface-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
-          <h2 style={{ fontSize: "1.12rem", fontWeight: 640 }}>Local First Name</h2>
+          <h2 style={{ fontSize: "1.12rem", fontWeight: 640 }}>{t.settings.localNameTitle}</h2>
           <p className="field-hint">
             Never leaves this device. Used only to substitute <span className="token-badge">&lt;name&gt;</span> when displaying papers.
           </p>

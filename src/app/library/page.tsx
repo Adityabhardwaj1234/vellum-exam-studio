@@ -32,11 +32,13 @@ import {
 } from "@/lib/storage";
 import { parseGeneratedPaperReply } from "@/lib/promptBuilder";
 import { SAMPLE_DEMO_PAPER } from "@/lib/sampleData";
+import { getLanguageMeta, useAppLanguage } from "@/lib/i18n";
 
 type LibraryFilter = "all" | "ai" | "human";
 
 export default function LibraryPage() {
   const router = useRouter();
+  const { t } = useAppLanguage();
   const importRef = useRef<HTMLInputElement>(null);
   const [papers, setPapers] = useState<ExamPaper[]>([]);
   const [drafts, setDrafts] = useState<ExamBlueprint[]>([]);
@@ -97,6 +99,7 @@ export default function LibraryPage() {
     const isHuman = p.authorType === "human";
     const qCount = p.sections.reduce((s, x) => s + x.questions.length, 0);
     const totalSecTime = p.sections.reduce((s, x) => s + (x.timeLimitMinutes ?? 0), 0);
+    const langMeta = getLanguageMeta(p.language);
     return (
       <article
         key={p.id}
@@ -134,11 +137,12 @@ export default function LibraryPage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
           {isHuman ? (
             <span className="chip chip-accent">
-              <UserCheck size={12} aria-hidden="true" /> Human-Created
+              <UserCheck size={12} aria-hidden="true" /> {t.library.humanCreated}
             </span>
           ) : (
             <GeneratorBadge generatedBy={p.generatedBy} />
           )}
+          <span className="chip">{langMeta.nativeName}</span>
           <span className="chip mono">{qCount} Q</span>
           <span className="chip mono">
             {p.durationMinutes} min{totalSecTime > 0 ? " · timed" : ""}
@@ -202,7 +206,7 @@ export default function LibraryPage() {
           }}
         >
           <div>
-            <span className="eyebrow">Local Library</span>
+            <span className="eyebrow">{t.library.eyebrow}</span>
             <h1
               style={{
                 fontSize: "clamp(1.8rem, 3.6vw, 2.5rem)",
@@ -210,11 +214,10 @@ export default function LibraryPage() {
                 marginTop: "6px",
               }}
             >
-              Papers &amp; Blueprints
+              {t.library.title}
             </h1>
             <p className="field-hint" style={{ marginTop: "6px" }}>
-              Clearly separated into AI-generated and human-created exams — stored privately in
-              your browser’s localStorage.
+              {t.library.subtitle}
             </p>
           </div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -233,13 +236,13 @@ export default function LibraryPage() {
               className="btn btn-secondary btn-sm"
               onClick={() => importRef.current?.click()}
             >
-              <Upload size={14} aria-hidden="true" /> Import JSON
+              <Upload size={14} aria-hidden="true" /> {t.library.importJson}
             </button>
             <Link href="/create" className="btn btn-secondary btn-sm">
-              <PenSquare size={14} aria-hidden="true" /> Build Paper
+              <PenSquare size={14} aria-hidden="true" /> {t.library.buildPaper}
             </Link>
             <Link href="/studio" className="btn btn-primary btn-sm">
-              <Plus size={14} aria-hidden="true" /> New AI Exam
+              <Plus size={14} aria-hidden="true" /> {t.library.newAiExam}
             </Link>
           </div>
         </div>
@@ -270,7 +273,7 @@ export default function LibraryPage() {
               <input
                 type="search"
                 aria-label="Search papers and drafts"
-                placeholder="Search exams or topics…"
+                placeholder={t.library.searchPlaceholder}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 style={{ inlineSize: "100%", paddingInlineStart: "40px" }}
@@ -292,9 +295,9 @@ export default function LibraryPage() {
           >
             {(
               [
-                { id: "all", label: `All (${papers.length})` },
-                { id: "ai", label: `AI-Generated (${totalAiCount})` },
-                { id: "human", label: `Human-Created (${totalHumanCount})` },
+                { id: "all", label: `${t.library.all} (${papers.length})` },
+                { id: "ai", label: `${t.library.aiGenerated} (${totalAiCount})` },
+                { id: "human", label: `${t.library.humanCreated} (${totalHumanCount})` },
               ] as const
             ).map((tab) => {
               const active = filter === tab.id;

@@ -59,12 +59,42 @@ export const STARTER_SECTIONS: SectionBlueprint[] = [
   },
 ];
 
-export function createStarterBlueprint(): ExamBlueprint {
+export function createStarterBlueprint(language: ExamBlueprint["language"] = "en"): ExamBlueprint {
+  return {
+    id: `draft_${Date.now().toString(36)}`,
+    examName: "",
+    topic: "",
+    language,
+    durationMinutes: 60,
+    timeFormat: "mm:ss",
+    instructions: "",
+    chapters: [],
+    syllabusNotes: "",
+    difficultyPreset: "standard",
+    difficultyMix: { easy: 25, medium: 50, hard: 20, hots: 5 },
+    difficultyCustomPrompt: "",
+    sections: [],
+    finalCustomPrompt: "",
+    attachments: [],
+    referenceAttachments: [],
+    security: {
+      preventSelection: true,
+      shieldOnBlur: true,
+      watermark: true,
+      blockPrintShortcut: false,
+    },
+    updatedAt: Date.now(),
+  };
+}
+
+export function createExampleBlueprint(language: ExamBlueprint["language"] = "en"): ExamBlueprint {
   return {
     id: `draft_${Date.now().toString(36)}`,
     examName: "Electrostatics & Gauss's Law Mock",
     topic: "Physics — Electric Fields & Potential",
+    language,
     durationMinutes: 45,
+    timeFormat: "mm:ss",
     instructions: "Show clean units in numerical boxes. Diagrams are welcome for proof items.",
     chapters: [
       {
@@ -326,8 +356,8 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
     },
     {
       id: "demo_sec_b",
-      title: "Section B — Multi-Select, Box & Fill",
-      instructions: "Partial credit enabled on MSQ (+1 per right pick if no wrong option chosen).",
+      title: "Section B — Multi-Select (One or More Options Is/Are Correct), Box & Fill",
+      instructions: "MSQ: One or more options is/are correct. Partial credit: +1 per right pick if no wrong option chosen.",
       questionType: "msq",
       timeLimitMinutes: 12,
       numberingStyle: "arabic",
@@ -349,13 +379,13 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
             "Which statements are strictly true for any static electrostatic field $\\vec{E}$ in free space?",
           options: [
             "A) Its closed line integral satisfies $\\oint \\vec{E}\\cdot d\\vec{\\ell} = 0$.",
-            "B) Its divergence satisfies $\\nabla \\cdot \\vec{E} = \\frac{\\rho}{\\varepsilon_0}$.",
-            "C) Electric field lines form closed loops in charge-free regions.",
-            "D) Shifting potential $V \\mapsto V + C$ leaves $\\vec{E} = -\\nabla V$ unchanged.",
+            "B) Its curl satisfies $\\nabla \\times \\vec{E} = \\frac{\\rho}{\\varepsilon_0}\\hat{n}$.",
+            "C) Shifting potential $V \\mapsto V + C$ leaves $\\vec{E} = -\\nabla V$ unchanged.",
+            "D) Electric field lines form closed loops in charge-free regions.",
           ],
-          correctAnswer: ["A", "B", "D"],
+          correctAnswer: ["A", "C"],
           solutionSteps:
-            "Electrostatic fields are conservative ($\\nabla \\times \\vec{E} = 0$), satisfy Gauss's law, and depend only on $-\\nabla V$.",
+            "Electrostatic fields are conservative ($\\nabla \\times \\vec{E} = 0$, not $\\rho/\\varepsilon_0$), never form closed loops, and depend only on $-\\nabla V$ so adding a constant $C$ to $V$ leaves $\\vec{E}$ unchanged.",
           chapterTag: "Electrostatic Potential",
           difficulty: "medium",
         },
@@ -480,12 +510,42 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
   ],
 };
 
-export function createStarterHumanPaper(): ExamPaper {
+export function createStarterHumanPaper(language: ExamPaper["language"] = "en"): ExamPaper {
+  return {
+    version: 1,
+    id: `human_${Date.now().toString(36)}`,
+    examName: "",
+    topic: "",
+    language,
+    durationMinutes: 30,
+    timeFormat: "mm:ss",
+    greetingNote: "",
+    generalInstructions: [],
+    difficultyLabel: "Custom",
+    authorType: "human",
+    origin: "human_authored",
+    security: {
+      preventSelection: true,
+      shieldOnBlur: true,
+      watermark: true,
+      blockPrintShortcut: false,
+    },
+    generatedBy: {
+      mode: "agent",
+      provider: "claude",
+      generatedAt: Date.now(),
+    },
+    sections: [],
+  };
+}
+
+export function createExampleHumanPaper(language: ExamPaper["language"] = "en"): ExamPaper {
   return {
     version: 1,
     id: `human_${Date.now().toString(36)}`,
     examName: "Calculus & Series Practice Set",
     topic: "Mathematics · Human-Authored",
+    language,
     durationMinutes: 30,
     timeFormat: "mm:ss",
     greetingNote: "Welcome, <name>. This paper was authored directly in Vellum's Human Studio.",

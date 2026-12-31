@@ -16,15 +16,19 @@ import { gradeQuestionAuto, scorePaper } from "../src/lib/scoring";
 import { applyLocalSectionCommand } from "../src/lib/sectionParser";
 import {
   buildCheckingPrompt,
+  buildGenerationPrompt,
   parseGeneratedPaperReply,
   parsePastPaperAnalysisReply,
 } from "../src/lib/promptBuilder";
 import {
   SAMPLE_DEMO_PAPER,
   STARTER_SECTIONS,
+  createExampleBlueprint,
+  createExampleHumanPaper,
   createStarterBlueprint,
   createStarterHumanPaper,
 } from "../src/lib/sampleData";
+import { getLanguageMeta, getUiStrings } from "../src/lib/i18n";
 import { formatQuestionLabel, formatTimer, toRoman } from "../src/lib/roman";
 import { ExamPaper } from "../src/lib/types";
 
@@ -333,4 +337,48 @@ test("promptBuilder: buildCheckingPrompt embeds full blueprint context, Roman su
   assert.match(prompt, /"usesCustomQuestionOverride": true/);
   assert.equal(containsLocalName(prompt, "Priya"), false);
   assert.match(prompt, /<name>/);
+});
+
+test("vellum 4.0: MSQ answer key fixed, blank studio defaults, i18n isolation/RTL, and language-aware generation prompt", () => {
+  // 1. Sample MSQ must NOT be ["A", "B", "D"] 3-in-a-row, and heading must state one or more options is/are correct
+  const secB = SAMPLE_DEMO_PAPER.sections[1];
+  const msq = secB.questions.find((q) => q.type === "msq");
+  assert.ok(msq, "Expected MSQ question in SAMPLE_DEMO_PAPER");
+  assert.deepEqual(msq.correctAnswer, ["A", "C"]);
+  assert.match(secB.title, /One or More Options Is\/Are Correct/i);
+  assert.match(secB.instructions ?? "", /One or more options is\/are correct/i);
+
+  // 2. Both studios start genuinely BLANK unless a draft is saved
+  const blankAi = createStarterBlueprint("hi");
+  assert.equal(blankAi.examName, "");
+  assert.equal(blankAi.topic, "");
+  assert.equal(blankAi.chapters.length, 0);
+  assert.equal(blankAi.sections.length, 0);
+  assert.equal(blankAi.language, "hi");
+
+  const blankHuman = createStarterHumanPaper("ar");
+  assert.equal(blankHuman.examName, "");
+  assert.equal(blankHuman.topic, "");
+  assert.equal(blankHuman.sections.length, 0);
+  assert.equal(blankHuman.language, "ar");
+
+  // Optional example loaders still exist separately
+  assert.ok(createExampleBlueprint().sections.length > 0);
+  assert.ok(createExampleHumanPaper().sections.length > 0);
+
+  // 3. i18n supports Hindi, Arabic (RTL), and localized MSQ headings
+  assert.equal(getUiStrings("en").paper.msqHeading, "One or more options is/are correct");
+  assert.match(getUiStrings("hi").paper.msqHeading, /एक या अधिक/);
+  assert.equal(getLanguageMeta("ar").dir, "rtl");
+  assert.equal(getLanguageMeta("hi").dir, "ltr");
+
+  // 4. Generation prompt enforces target paper language and MSQ rule
+  const genPrompt = buildGenerationPrompt(
+    { ...createExampleBlueprint("hi") },
+    "Priya",
+    { provider: "claude", mode: "agent" }
+  );
+  assert.match(genPrompt, /Target paper language code: "hi"/);
+  assert.match(genPrompt, /One or more options is\/are correct/);
+  assert.equal(containsLocalName(genPrompt, "Priya"), false);
 });

@@ -24,6 +24,8 @@ const IDB_STORE = "blobs";
 
 const DEFAULT_PROFILE: UserProfile = {
   firstName: "",
+  uiLanguage: "en",
+  defaultPaperLanguage: "en",
   onboardingComplete: false,
   mode: "agent",
   provider: "claude",

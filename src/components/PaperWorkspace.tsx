@@ -31,6 +31,7 @@ import {
 } from "@/lib/types";
 import { formatMark, formatMarkingSummary, scorePaper } from "@/lib/scoring";
 import { formatQuestionLabel, formatTimer, toRoman } from "@/lib/roman";
+import { getLanguageMeta, getUiStrings } from "@/lib/i18n";
 import { hydrateNameToken } from "@/lib/privacy";
 import {
   loadAttempt,
@@ -80,6 +81,10 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
   const [sectionElapsed, setSectionElapsed] = useState<Record<string, number>>({});
   const [focusIndex, setFocusIndex] = useState(0);
   const [retryMissedIds, setRetryMissedIds] = useState<string[] | null>(null);
+
+  const paperLang = initialPaper.language ?? "en";
+  const paperMeta = getLanguageMeta(paperLang);
+  const pt = getUiStrings(paperLang).paper;
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -384,6 +389,8 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
 
   return (
     <div
+      dir={paperMeta.dir}
+      lang={paperLang}
       className={`container ${protectionActive ? "exam-protected" : ""}`}
       style={{ paddingBlock: "28px 88px", position: "relative" }}
       onCopy={(e) => {
@@ -500,13 +507,14 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
         >
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
             {initialPaper.authorType === "human" ? (
-              <span className="chip chip-accent">Human-Authored Paper</span>
+              <span className="chip chip-accent">{pt.humanAuthored}</span>
             ) : (
-              <GeneratorBadge generatedBy={initialPaper.generatedBy} prefix="AI Generated ·" />
+              <GeneratorBadge generatedBy={initialPaper.generatedBy} prefix={`${pt.aiGenerated} ·`} />
             )}
+            <span className="chip">{pt.paperLangPill}: {paperMeta.nativeName}</span>
             {protectionActive ? (
               <span className="chip chip-success">
-                <Shield size={12} aria-hidden="true" /> Protected
+                <Shield size={12} aria-hidden="true" /> {pt.protectedBadge}
               </span>
             ) : null}
             <button
@@ -522,7 +530,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
               className="btn btn-secondary btn-sm"
               onClick={() => setCustomizeOpen(true)}
             >
-              <SlidersHorizontal size={14} aria-hidden="true" /> Customize View
+              <SlidersHorizontal size={14} aria-hidden="true" /> {pt.customizeView}
             </button>
           </div>
 
@@ -549,14 +557,14 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 setTimeout(() => window.print(), 180);
               }}
             >
-              <Printer size={14} aria-hidden="true" /> Print / PDF
+              <Printer size={14} aria-hidden="true" /> {pt.printPdf}
             </button>
             <button
               type="button"
               className="btn btn-accent btn-sm"
               onClick={() => setShareOpen(true)}
             >
-              <Share2 size={14} aria-hidden="true" /> Share
+              <Share2 size={14} aria-hidden="true" /> {pt.share}
             </button>
           </div>
         </div>
@@ -686,12 +694,12 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
           >
             {(
               [
-                { id: "attempt", label: prefs.layoutMode === "focus" ? "Focus Mode" : "Interactive Attempt" },
+                { id: "attempt", label: prefs.layoutMode === "focus" ? pt.focusMode : pt.interactiveAttempt },
                 {
                   id: "results",
-                  label: submitted ? `Score (${scoreSummary.totalAwarded}/${scoreSummary.totalMax})` : "Score & Grade",
+                  label: submitted ? `${pt.scoreAndGrade} (${scoreSummary.totalAwarded}/${scoreSummary.totalMax})` : pt.scoreAndGrade,
                 },
-                { id: "print", label: "Booklet Print" },
+                { id: "print", label: pt.bookletPrint },
               ] as const
             ).map((item) => {
               const active = tab === item.id;
@@ -717,7 +725,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
 
           <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "0.86rem", cursor: "pointer" }}>
             <input type="checkbox" checked={showKey} onChange={(e) => setShowKey(e.target.checked)} />
-            <span>Show answer keys &amp; rubrics</span>
+            <span>{pt.showKeys}</span>
           </label>
         </div>
 
@@ -730,7 +738,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 <h2 className="mono" style={{ fontSize: "clamp(1.8rem, 4vw, 2.4rem)", marginTop: "4px" }}>
                   {scoreSummary.totalAwarded}{" "}
                   <span style={{ color: "var(--ink-3)", fontSize: "0.6em" }}>
-                    / {scoreSummary.totalMax} marks ({scoreSummary.percentage}%)
+                    / {scoreSummary.totalMax} {pt.marksLabel} ({scoreSummary.percentage}%)
                   </span>
                 </h2>
               </div>
@@ -739,22 +747,22 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                   profile?.mode === "api" && profile.apiKeys[profile.provider] ? (
                     <button type="button" className="btn btn-accent" disabled={checkBusy} onClick={() => void handleApiCheck()}>
                       <Sparkles size={15} aria-hidden="true" />
-                      {checkBusy ? "Checking…" : `Full-Context AI Check (${pendingQuestions.length})`}
+                      {checkBusy ? "Checking…" : `${pt.aiCheckApi} (${pendingQuestions.length})`}
                     </button>
                   ) : (
                     <button type="button" className="btn btn-accent" onClick={() => setCheckModalOpen(true)}>
                       <Sparkles size={15} aria-hidden="true" />
-                      AI-Check via Chat ({pendingQuestions.length})
+                      {pt.aiCheckChat} ({pendingQuestions.length})
                     </button>
                   )
                 ) : null}
                 {missedCount > 0 ? (
                   <button type="button" className="btn btn-secondary" onClick={handleRetryMissed}>
-                    Retry Missed ({missedCount})
+                    {pt.retryMissed} ({missedCount})
                   </button>
                 ) : null}
                 <button type="button" className="btn btn-ghost" onClick={handleResetAttempt}>
-                  <RotateCcw size={14} aria-hidden="true" /> Reset All
+                  <RotateCcw size={14} aria-hidden="true" /> {pt.resetAll}
                 </button>
               </div>
             </div>
@@ -764,12 +772,12 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
             ) : null}
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              <span className="chip chip-success mono">{scoreSummary.counts.correct} Correct</span>
-              <span className="chip chip-danger mono">{scoreSummary.counts.incorrect} Incorrect</span>
+              <span className="chip chip-success mono">{scoreSummary.counts.correct} {pt.correct}</span>
+              <span className="chip chip-danger mono">{scoreSummary.counts.incorrect} {pt.incorrect}</span>
               {scoreSummary.counts.partial > 0 ? (
-                <span className="chip chip-warning mono">{scoreSummary.counts.partial} Partial</span>
+                <span className="chip chip-warning mono">{scoreSummary.counts.partial} {pt.partial}</span>
               ) : null}
-              <span className="chip mono">{scoreSummary.counts.skipped} Skipped</span>
+              <span className="chip mono">{scoreSummary.counts.skipped} {pt.skipped}</span>
               {scoreSummary.confidenceStats.sureTotal > 0 ? (
                 <span className="chip chip-accent mono">
                   Sure accuracy: {scoreSummary.confidenceStats.sureCorrect}/{scoreSummary.confidenceStats.sureTotal}
@@ -781,10 +789,10 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
                 <thead>
                   <tr style={{ borderBottom: "1px solid var(--border-strong)", textAlign: "left" }}>
-                    <th style={{ padding: "8px 6px" }}>Section</th>
-                    <th style={{ padding: "8px 6px" }}>Awarded</th>
-                    <th style={{ padding: "8px 6px" }}>Max</th>
-                    <th style={{ padding: "8px 6px" }}>Applied Rule</th>
+                    <th style={{ padding: "8px 6px" }}>{pt.sectionCol}</th>
+                    <th style={{ padding: "8px 6px" }}>{pt.awardedCol}</th>
+                    <th style={{ padding: "8px 6px" }}>{pt.maxCol}</th>
+                    <th style={{ padding: "8px 6px" }}>{pt.ruleCol}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -812,6 +820,11 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 <div style={{ borderBottom: "1.5px solid var(--ink)", paddingBottom: "8px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
                   <div>
                     <h2 className="paper-serif" style={{ fontSize: "1.32rem" }}>{section.title}</h2>
+                    {section.questionType === "msq" ? (
+                      <p style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--accent)", marginTop: "2px" }}>
+                        {pt.msqHeading}
+                      </p>
+                    ) : null}
                     {section.instructions ? <p className="field-hint"><MathText text={maybeHydrate(section.instructions)} /></p> : null}
                   </div>
                   <span className="mono" style={{ fontSize: "0.82rem", fontWeight: 600 }}>
@@ -856,7 +869,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                     ) : null}
                     {showKey && q.solutionSteps ? (
                       <div style={{ marginInlineStart: "24px", fontSize: "0.84rem", color: "var(--ink-2)", borderLeft: "2px solid var(--accent)", paddingLeft: "10px" }}>
-                        <strong>Key:</strong> <MathText text={maybeHydrate(q.solutionSteps)} />
+                        <strong>{pt.answerKey}:</strong> <MathText text={maybeHydrate(q.solutionSteps)} />
                       </div>
                     ) : null}
                   </div>
@@ -868,7 +881,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span className="chip mono">
-                Question {focusIndex + 1} of {flatQuestions.length} · {currentFocus.section.title}
+                {focusIndex + 1} / {flatQuestions.length} · {currentFocus.section.title}
               </span>
               <span className="chip chip-accent mono">
                 {formatMarkingSummary(currentFocus.question.markingOverride ?? currentFocus.section.marking)}
@@ -897,6 +910,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
               localFirstName={localName}
               showRawNameToken={showRawToken}
               readerPrefs={prefs}
+              paperLanguage={paperLang}
             />
             <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
               <button
@@ -905,7 +919,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 disabled={focusIndex === 0}
                 onClick={() => setFocusIndex((i) => Math.max(0, i - 1))}
               >
-                <ArrowLeft size={15} aria-hidden="true" /> Previous
+                <ArrowLeft size={15} aria-hidden="true" /> {pt.previous}
               </button>
               {focusIndex < flatQuestions.length - 1 ? (
                 <button
@@ -921,7 +935,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 </button>
               ) : (
                 <button type="button" className="btn btn-accent" onClick={handleSubmitPaper}>
-                  <CheckCircle2 size={16} aria-hidden="true" /> Submit &amp; Score
+                  <CheckCircle2 size={16} aria-hidden="true" /> {pt.submitPaper}
                 </button>
               )}
             </div>
@@ -937,7 +951,12 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", flexWrap: "wrap", paddingBottom: "8px", borderBottom: "1px solid var(--border-strong)" }}>
                   <div>
                     <h2 style={{ fontSize: "1.28rem", fontWeight: 650 }}>{section.title}</h2>
-                    {section.instructions ? <p className="field-hint" style={{ marginTop: "2px" }}><MathText text={maybeHydrate(section.instructions)} /></p> : null}
+                    {section.questionType === "msq" ? (
+                      <span className="chip chip-accent" style={{ marginTop: "6px", fontSize: "0.75rem", fontWeight: 650 }}>
+                        {pt.msqHeading}
+                      </span>
+                    ) : null}
+                    {section.instructions ? <p className="field-hint" style={{ marginTop: "4px" }}><MathText text={maybeHydrate(section.instructions)} /></p> : null}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                     {section.timeLimitMinutes ? (
@@ -973,6 +992,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                     localFirstName={localName}
                     showRawNameToken={showRawToken}
                     readerPrefs={prefs}
+                    paperLanguage={paperLang}
                   />
                 ))}
               </section>
@@ -1000,10 +1020,10 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                 }}
               >
                 <span className="field-hint mono" style={{ color: "var(--ink-2)" }}>
-                  Progress auto-saved locally
+                  {pt.autoSaved}
                 </span>
                 <button type="button" className="btn btn-primary" onClick={handleSubmitPaper}>
-                  <CheckCircle2 size={16} aria-hidden="true" /> Submit &amp; Score Paper
+                  <CheckCircle2 size={16} aria-hidden="true" /> {pt.submitPaper}
                 </button>
               </div>
             ) : (
@@ -1015,7 +1035,7 @@ export function PaperWorkspace({ initialPaper, isSharedPreview = false }: PaperW
                   Build Paper
                 </Link>
                 <button type="button" className="btn btn-primary" onClick={() => setTab("results")}>
-                  View Score Breakdown
+                  {pt.viewBreakdown}
                 </button>
               </div>
             )}

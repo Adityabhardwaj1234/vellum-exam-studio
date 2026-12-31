@@ -79,7 +79,13 @@ export function buildGenerationPrompt(
           .join(", ")}. Mirror the rigor, question framing, and style while writing brand-new original questions.`
       : "";
 
+  const targetLang = blueprint.language || "en";
   const rawPrompt = `You are an expert examination author designing a rigorous, publication-grade exam paper.
+
+LANGUAGE RULE (CRITICAL):
+- Target paper language code: "${targetLang}".
+- Write ALL user-facing text (examName, topic, greetingNote, generalInstructions, section titles/instructions, question prompts, options, hints, rubrics, and solutionSteps) strictly in language "${targetLang}".
+- Keep all JSON property keys and enum values in English.
 
 PRIVACY & GREETING RULE (CRITICAL):
 - Never ask for or guess the learner's real name.
@@ -88,6 +94,7 @@ PRIVACY & GREETING RULE (CRITICAL):
 EXAM BLUEPRINT
 - Exam Name: ${blueprint.examName || "Untitled Exam"}
 - Topic / Subject: ${blueprint.topic || "General"}
+- Language: ${targetLang}
 - Duration: ${blueprint.durationMinutes} minutes
 - Difficulty Preset: ${blueprint.difficultyPreset} (Easy ${blueprint.difficultyMix.easy}%, Medium ${blueprint.difficultyMix.medium}%, Hard ${blueprint.difficultyMix.hard}%, HOTS ${blueprint.difficultyMix.hots}%)
 ${blueprint.difficultyCustomPrompt ? `- Difficulty Instructions: ${blueprint.difficultyCustomPrompt}` : ""}
@@ -105,8 +112,8 @@ ${blueprint.finalCustomPrompt ? `FINAL CUSTOM PROMPT\n${blueprint.finalCustomPro
 QUESTION TYPE & MATH FORMATTING RULES
 - Use KaTeX-compatible LaTeX for ALL mathematical expressions: inline \`$...$\` and display \`$$...$$\` (escape backslashes cleanly inside JSON strings).
 - Include Roman numeral sub-parts \`subParts: [{ "id": "sp1", "label": "(i)", "prompt": "...", "marks": 2 }]\` when multi-part proofs/derivations improve clarity.
-- "mcq": 4 options prefixed "A) ", "B) ", "C) ", "D) ". Set correctAnswer to "A", "B", "C", or "D".
-- "msq": 4 options prefixed "A) ".."D) ". Set correctAnswer to an array of letters e.g. ["A", "C"].
+- "mcq": 4 options prefixed "A) ", "B) ", "C) ", "D) ". Set correctAnswer to "A", "B", "C", or "D". Distribute correct letters evenly.
+- "msq": Explicitly state "One or more options is/are correct" (translated into "${targetLang}") in the section title or instructions. 4 options prefixed "A) ".."D) ". Set correctAnswer to an array of letters e.g. ["A", "C"] or ["B", "D"]. Vary the number and position of correct options naturally (avoid making 3 options like A, B, D correct repeatedly).
 - "box_answer": integer/numeric/concise box expression. Set correctAnswer to exact string, optional numericTolerance (e.g. 0.01).
 - "fill_blank": place "___" once per blank inside prompt (set blanksCount). Set correctAnswer to array of blank strings in order.
 - "one_line": short factual/conceptual line. Set correctAnswer and optional acceptedAnswers array.
@@ -120,6 +127,7 @@ Return ONLY one valid JSON object inside a single \`\`\`json code block matching
   "id": "paper_${Date.now().toString(36)}",
   "examName": "${(blueprint.examName || "Untitled Exam").replace(/"/g, '\\"')}",
   "topic": "${(blueprint.topic || "General").replace(/"/g, '\\"')}",
+  "language": "${targetLang}",
   "durationMinutes": ${blueprint.durationMinutes},
   "greetingNote": "Welcome, ${NAME_TOKEN}. Read each section's exact marking rule before answering.",
   "generalInstructions": ["..."],
@@ -246,7 +254,11 @@ export function buildCheckingPrompt(
     hasUploadedSolutionImage: hasImage,
   }));
 
+  const paperLang = paper.language || "en";
   const raw = `You are a fair, expert senior examiner grading a paper (${paper.authorType === "human" ? "Human-Authored" : "AI-Generated"}) titled "${paper.examName}".
+
+LANGUAGE RULE:
+- Write ALL feedback strictly in language code "${paperLang}".
 
 PRIVACY RULE:
 - Address the learner strictly using the literal placeholder ${NAME_TOKEN}. Never ask for or guess a real name.
@@ -328,6 +340,10 @@ export function parseGeneratedPaperReply(
         : ["Answer all sections following the marking rule printed above each section."],
       difficultyLabel:
         typeof parsed.difficultyLabel === "string" ? parsed.difficultyLabel : "custom",
+      ...(typeof parsed.language === "string" &&
+      ["en", "hi", "es", "fr", "de", "ja", "ar", "bn", "ta"].includes(parsed.language)
+        ? { language: parsed.language }
+        : {}),
       authorType: parsed.authorType === "human" ? "human" : "ai",
       origin:
         parsed.origin === "past_paper_converted" ||
