@@ -11,6 +11,7 @@ import {
 const KEYS = {
   profile: "vellum:v1:profile",
   drafts: "vellum:v1:drafts",
+  humanDrafts: "vellum:v1:human-drafts",
   activeDraftId: "vellum:v1:active-draft",
   papers: "vellum:v1:papers",
   attempts: "vellum:v1:attempts",
@@ -94,6 +95,26 @@ export function deleteDraft(id: string): void {
   if (getActiveDraftId() === id) {
     if (canUseStorage()) window.localStorage.removeItem(KEYS.activeDraftId);
   }
+}
+
+export function loadHumanDrafts(): ExamPaper[] {
+  return readJson<ExamPaper[]>(KEYS.humanDrafts, []);
+}
+
+export function saveHumanDraft(paper: ExamPaper): boolean {
+  const all = loadHumanDrafts();
+  const next = [
+    { ...paper, authorType: "human" as const, origin: "human_authored" as const },
+    ...all.filter((d) => d.id !== paper.id),
+  ];
+  return writeJson(KEYS.humanDrafts, next);
+}
+
+export function deleteHumanDraft(id: string): void {
+  writeJson(
+    KEYS.humanDrafts,
+    loadHumanDrafts().filter((d) => d.id !== id)
+  );
 }
 
 export function getActiveDraftId(): string | null {
@@ -201,7 +222,7 @@ export function getLocalStorageStats(): {
     }
   };
   const profileBytes = size(KEYS.profile);
-  const draftsBytes = size(KEYS.drafts);
+  const draftsBytes = size(KEYS.drafts) + size(KEYS.humanDrafts);
   const papersBytes = size(KEYS.papers);
   const attemptsBytes = size(KEYS.attempts);
   return {
@@ -220,6 +241,7 @@ export function exportAllLocalData(): string {
       version: 1,
       profile: { ...loadProfile(), apiKeys: {} }, // Never dump raw API keys in casual exports
       drafts: loadDrafts(),
+      humanDrafts: loadHumanDrafts(),
       papers: loadPapers(),
       attempts: readJson<Record<string, PaperAttemptRecord>>(KEYS.attempts, {}),
     },
@@ -232,6 +254,7 @@ export function importLocalData(rawJson: string): { ok: boolean; message: string
   try {
     const parsed = JSON.parse(rawJson) as {
       drafts?: ExamBlueprint[];
+      humanDrafts?: ExamPaper[];
       papers?: ExamPaper[];
       attempts?: Record<string, PaperAttemptRecord>;
     };
@@ -242,6 +265,14 @@ export function importLocalData(rawJson: string): { ok: boolean; message: string
         if (d && typeof d.id === "string") map.set(d.id, d);
       }
       writeJson(KEYS.drafts, [...map.values()]);
+    }
+    if (Array.isArray(parsed.humanDrafts)) {
+      const existing = loadHumanDrafts();
+      const map = new Map(existing.map((d) => [d.id, d]));
+      for (const d of parsed.humanDrafts) {
+        if (d && typeof d.id === "string") map.set(d.id, d);
+      }
+      writeJson(KEYS.humanDrafts, [...map.values()]);
     }
     if (Array.isArray(parsed.papers)) {
       const existing = loadPapers();

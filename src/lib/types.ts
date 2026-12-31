@@ -9,6 +9,15 @@ export type AppMode = z.infer<typeof AppModeSchema>;
 export const ColorSchemePrefSchema = z.enum(["system", "light", "dark"]);
 export type ColorSchemePref = z.infer<typeof ColorSchemePrefSchema>;
 
+export const AuthorTypeSchema = z.enum(["ai", "human"]);
+export type AuthorType = z.infer<typeof AuthorTypeSchema>;
+
+export const NumberingStyleSchema = z.enum(["arabic", "roman_lower", "roman_upper", "alpha"]);
+export type NumberingStyle = z.infer<typeof NumberingStyleSchema>;
+
+export const TimeFormatSchema = z.enum(["mm:ss", "hh:mm:ss", "compact"]);
+export type TimeFormat = z.infer<typeof TimeFormatSchema>;
+
 export const QuestionTypeSchema = z.enum([
   "mcq",
   "msq",
@@ -50,7 +59,7 @@ export type PartialMode = z.infer<typeof PartialModeSchema>;
 
 export const MarkingSchemeSchema = z.object({
   correct: z.number().finite(),
-  incorrect: z.number().finite(), // Any number: negative, zero, decimal, or positive
+  incorrect: z.number().finite(),
   skipped: z.number().finite(),
   partialMode: PartialModeSchema.optional(),
   partialUnit: z.number().finite().optional(),
@@ -64,6 +73,24 @@ export const MarkingSchemeSchema = z.object({
   label: z.string().max(80).optional(),
 });
 export type MarkingScheme = z.infer<typeof MarkingSchemeSchema>;
+
+export const SubPartSchema = z.object({
+  id: z.string(),
+  label: z.string().optional(), // Defaults to Roman (i), (ii), (iii)...
+  prompt: z.string(),
+  marks: z.number().finite().optional(),
+  correctAnswer: z.string().optional(),
+  solution: z.string().optional(),
+});
+export type SubPart = z.infer<typeof SubPartSchema>;
+
+export const ExamSecuritySchema = z.object({
+  preventSelection: z.boolean().default(true),
+  shieldOnBlur: z.boolean().default(true),
+  watermark: z.boolean().default(true),
+  blockPrintShortcut: z.boolean().default(false),
+});
+export type ExamSecurity = z.infer<typeof ExamSecuritySchema>;
 
 export const SyllabusChapterSchema = z.object({
   id: z.string(),
@@ -93,6 +120,9 @@ export const SectionBlueprintSchema = z.object({
   description: z.string().optional(),
   questionType: QuestionTypeSchema,
   questionCount: z.number().int().min(1).max(60),
+  timeLimitMinutes: z.number().int().min(1).max(360).optional(),
+  enforceSectionTimer: z.boolean().optional(),
+  numberingStyle: NumberingStyleSchema.optional(),
   marking: MarkingSchemeSchema,
   allowSolutionUpload: z.boolean(),
   includeRubric: z.boolean(),
@@ -105,6 +135,7 @@ export const ExamBlueprintSchema = z.object({
   examName: z.string(),
   topic: z.string(),
   durationMinutes: z.number().int().min(5).max(480),
+  timeFormat: TimeFormatSchema.optional(),
   instructions: z.string().optional(),
   chapters: z.array(SyllabusChapterSchema),
   syllabusNotes: z.string().optional(),
@@ -115,6 +146,7 @@ export const ExamBlueprintSchema = z.object({
   finalCustomPrompt: z.string().optional(),
   attachments: z.array(z.custom<AttachmentMeta>()).optional(),
   referenceAttachments: z.array(z.custom<AttachmentMeta>()).optional(),
+  security: ExamSecuritySchema.optional(),
   updatedAt: z.number(),
 });
 export type ExamBlueprint = z.infer<typeof ExamBlueprintSchema>;
@@ -122,7 +154,7 @@ export type ExamBlueprint = z.infer<typeof ExamBlueprintSchema>;
 export const GeneratedBySchema = z.object({
   mode: AppModeSchema,
   provider: ProviderIdSchema,
-  model: z.string().optional(), // Present ONLY in API mode
+  model: z.string().optional(),
   generatedAt: z.number(),
 });
 export type GeneratedBy = z.infer<typeof GeneratedBySchema>;
@@ -137,6 +169,8 @@ export const QuestionItemSchema = z.object({
   acceptedAnswers: z.array(z.string()).optional(),
   numericTolerance: z.number().nonnegative().optional(),
   blanksCount: z.number().int().min(1).max(8).optional(),
+  subParts: z.array(SubPartSchema).optional(), // Roman numeral sub-questions (i), (ii), (iii)
+  markingOverride: MarkingSchemeSchema.optional(), // Per-question custom marking rule!
   hint: z.string().optional(),
   rubric: z.string().optional(),
   rubricCriteria: z.array(RubricCriterionSchema).optional(),
@@ -153,6 +187,9 @@ export const PaperSectionSchema = z.object({
   title: z.string(),
   instructions: z.string().optional(),
   questionType: QuestionTypeSchema,
+  timeLimitMinutes: z.number().int().min(1).max(360).optional(),
+  enforceSectionTimer: z.boolean().optional(),
+  numberingStyle: NumberingStyleSchema.optional(),
   marking: MarkingSchemeSchema,
   allowSolutionUpload: z.boolean().optional(),
   questions: z.array(QuestionItemSchema),
@@ -165,10 +202,13 @@ export const ExamPaperSchema = z.object({
   examName: z.string(),
   topic: z.string(),
   durationMinutes: z.number().int().min(1).max(480),
+  timeFormat: TimeFormatSchema.optional(),
   greetingNote: z.string().optional(),
   generalInstructions: z.array(z.string()),
   difficultyLabel: z.string(),
-  origin: z.enum(["generated", "past_paper_converted", "similar_from_past"]).optional(),
+  authorType: AuthorTypeSchema.optional(), // "ai" | "human"
+  origin: z.enum(["generated", "past_paper_converted", "similar_from_past", "human_authored"]).optional(),
+  security: ExamSecuritySchema.optional(),
   generatedBy: GeneratedBySchema,
   sections: z.array(PaperSectionSchema),
   sourceBlueprint: ExamBlueprintSchema.optional(),
@@ -181,7 +221,6 @@ export const SharedPaperPayloadSchema = z.object({
 });
 export type SharedPaperPayload = z.infer<typeof SharedPaperPayloadSchema>;
 
-// Prediction payload returned by "Practice Your Paper" & "Reference Paper" analysis
 export const PastPaperAnalysisSchema = z.object({
   examName: z.string(),
   topic: z.string(),
@@ -223,6 +262,7 @@ export type ErrorTag = "concept" | "careless" | "calculation" | "time";
 export interface QuestionAttempt {
   questionId: string;
   textAnswer?: string;
+  subPartAnswers?: Record<string, string>;
   selectedOption?: string;
   selectedOptions?: string[];
   blankAnswers?: string[];
@@ -238,11 +278,11 @@ export interface QuestionAttempt {
 
 export interface QuestionGrade {
   questionId: string;
-  status: "correct" | "incorrect" | "partial" | "skipped" | "pending_ai" | "checked_ai";
+  status: "correct" | "incorrect" | "partial" | "skipped" | "pending_ai" | "checked_ai" | "checked_human";
   awarded: number;
   maxMarks: number;
   feedback?: string;
-  checkedBy?: "auto" | "self" | "ai";
+  checkedBy?: "auto" | "self" | "human" | "ai";
 }
 
 export interface PaperAttemptRecord {
@@ -251,6 +291,8 @@ export interface PaperAttemptRecord {
   grades?: Record<string, QuestionGrade>;
   submittedAt?: number;
   elapsedSeconds: number;
+  sectionElapsed?: Record<string, number>;
+  focusSwitches?: number;
   totalAwarded?: number;
   totalMax?: number;
 }
@@ -260,6 +302,8 @@ export interface ReaderPrefs {
   surfaceTone: "archival" | "crisp" | "slate";
   layoutMode: "sheet" | "focus";
   density: "spacious" | "balanced" | "compact";
+  timeFormat: TimeFormat;
+  securityEnabled: boolean;
   showTimer: boolean;
   showConfidence: boolean;
   showHints: boolean;
@@ -271,6 +315,8 @@ export const DEFAULT_READER_PREFS: ReaderPrefs = {
   surfaceTone: "archival",
   layoutMode: "sheet",
   density: "balanced",
+  timeFormat: "mm:ss",
+  securityEnabled: true,
   showTimer: true,
   showConfidence: true,
   showHints: true,

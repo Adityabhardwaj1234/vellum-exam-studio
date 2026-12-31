@@ -7,15 +7,16 @@ import {
   FileSearch,
   Image as ImageIcon,
   Lock,
+  PenSquare,
   ShieldCheck,
   Smartphone,
   Sliders,
-  Sparkles,
 } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { HeroPaper3D } from "@/components/HeroPaper3D";
 import { BlurFade, SpotlightCard } from "@/components/MotionPrimitives";
 import { ProviderGlyph } from "@/components/ProviderGlyph";
+import { MathText } from "@/components/MathText";
 import { loadDrafts, loadPapers, loadProfile } from "@/lib/storage";
 import { formatMark } from "@/lib/scoring";
 import { evaluateMarkingFormula } from "@/lib/formulaEngine";
@@ -105,11 +106,15 @@ export default function HomePage() {
                   href={firstName ? "/studio" : "/onboarding"}
                   className="btn btn-primary btn-lg"
                 >
-                  <span>{firstName ? "Open Paper Studio" : "Begin Setup"}</span>
+                  <span>{firstName ? "Open AI Studio" : "Begin Setup"}</span>
                   <ArrowRight size={17} aria-hidden="true" />
                 </Link>
-                <Link href="/paper?demo=1" className="btn btn-secondary btn-lg">
-                  Explore Sample Paper
+                <Link href="/create" className="btn btn-secondary btn-lg">
+                  <PenSquare size={16} aria-hidden="true" />
+                  <span>Build Paper</span>
+                </Link>
+                <Link href="/paper?demo=1" className="btn btn-ghost btn-lg">
+                  Sample Paper
                 </Link>
               </div>
 
@@ -256,12 +261,42 @@ export default function HomePage() {
             <div className={styles.bento}>
               <SpotlightCard className={styles.span7}>
                 <div className={styles.cardInner}>
+                  <PenSquare size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
+                  <h3 className={styles.cardTitle}>Human Kahoot-Style Paper Builder</h3>
+                  <p className={styles.cardBody}>
+                    Author your own exams card-by-card with a live real-time KaTeX preview, Roman
+                    numeral sub-parts, per-question marking overrides, and your own official
+                    solutions — stored separately from AI-generated papers.
+                  </p>
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: "var(--radius-sm)",
+                      background: "var(--paper)",
+                      border: "1px solid var(--border)",
+                      fontSize: "0.92rem",
+                    }}
+                  >
+                    <MathText text="Live LaTeX: $\oint_{\partial S} \vec{E}\cdot d\vec{A} = \frac{Q_{\text{enc}}}{\varepsilon_0}$" />
+                  </div>
+                  <div style={{ marginTop: "auto", display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <Link href="/create" className="btn btn-primary btn-sm">
+                      Open Human Builder <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                    <Link href="/library" className="btn btn-secondary btn-sm">
+                      AI vs Human Library
+                    </Link>
+                  </div>
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard className={styles.span5}>
+                <div className={styles.cardInner}>
                   <FileSearch size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
                   <h3 className={styles.cardTitle}>Practice Your Past Paper</h3>
                   <p className={styles.cardBody}>
-                    Upload a previous exam PDF or clicked photos. Vellum predicts the syllabus,
-                    topic weightage, difficulty mix, and marking scheme—then converts it into a
-                    printable PDF booklet or generates a brand-new mock from the same blueprint.
+                    Upload a previous exam PDF or photos. Vellum predicts its syllabus, difficulty,
+                    and marking rules — convert it to a crisp PDF or generate a fresh similar mock.
                   </p>
                   <div style={{ marginTop: "auto" }}>
                     <Link href="/studio" className="btn btn-secondary btn-sm">
@@ -271,13 +306,24 @@ export default function HomePage() {
                 </div>
               </SpotlightCard>
 
-              <SpotlightCard className={styles.span5}>
+              <SpotlightCard className={styles.span4}>
+                <div className={styles.cardInner}>
+                  <ImageIcon size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
+                  <h3 className={styles.cardTitle}>Hybrid Human + AI Grading</h3>
+                  <p className={styles.cardBody}>
+                    Grade both human and AI papers manually, via rubric checklists, or with
+                    full-context AI checking that receives the complete blueprint and photos.
+                  </p>
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard className={styles.span4}>
                 <div className={styles.cardInner}>
                   <Sliders size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
-                  <h3 className={styles.cardTitle}>Your Own Reading Space</h3>
+                  <h3 className={styles.cardTitle}>Timers &amp; Focus Shield</h3>
                   <p className={styles.cardBody}>
-                    Customize typography, paper surface, density, Focus Mode (one question at a
-                    time), hints, rough-work scratchpads, and confidence calibration.
+                    Set total and per-section time limits in your preferred format, plus anti-select,
+                    copy-block, and blur-on-switch exam deterrence.
                   </p>
                 </div>
               </SpotlightCard>
@@ -301,28 +347,6 @@ export default function HomePage() {
                   </button>
                 </div>
               </SpotlightCard>
-
-              <SpotlightCard className={styles.span4}>
-                <div className={styles.cardInner}>
-                  <ImageIcon size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
-                  <h3 className={styles.cardTitle}>Rubric &amp; Photo Checking</h3>
-                  <p className={styles.cardBody}>
-                    Check proofs criterion-by-criterion yourself or upload handwritten diagram
-                    photos for AI feedback—then retry only the questions you missed.
-                  </p>
-                </div>
-              </SpotlightCard>
-
-              <SpotlightCard className={styles.span4}>
-                <div className={styles.cardInner}>
-                  <Sparkles size={20} color="var(--accent)" strokeWidth={1.7} aria-hidden="true" />
-                  <h3 className={styles.cardTitle}>Clean Shareable Links</h3>
-                  <p className={styles.cardBody}>
-                    Share formatted exams with a single link—no backend database, no sign-in walls,
-                    and your personal name automatically stripped.
-                  </p>
-                </div>
-              </SpotlightCard>
             </div>
           </div>
         </section>
@@ -344,7 +368,10 @@ export default function HomePage() {
                     Set Up Vellum
                   </Link>
                   <Link href="/studio" className="btn btn-secondary btn-lg">
-                    Open Studio
+                    AI Studio
+                  </Link>
+                  <Link href="/create" className="btn btn-secondary btn-lg">
+                    Build Paper
                   </Link>
                 </div>
               </div>
@@ -355,9 +382,10 @@ export default function HomePage() {
 
       <footer className={styles.footer}>
         <div className={`container ${styles.footerInner}`}>
-          <span>Vellum · Personal AI Exam Studio</span>
+          <span>Vellum · Personal AI &amp; Human Exam Studio</span>
           <div style={{ display: "flex", gap: "20px", flexWrap: "wrap" }}>
-            <Link href="/studio">Studio</Link>
+            <Link href="/studio">AI Studio</Link>
+            <Link href="/create">Build Paper</Link>
             <Link href="/library">Library</Link>
             <Link href="/settings">Settings</Link>
             <Link href="/onboarding">Setup</Link>

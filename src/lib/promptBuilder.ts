@@ -56,6 +56,8 @@ export function buildGenerationPrompt(
           : null,
         `  - Allow solution photo upload: ${s.allowSolutionUpload ? "true" : "false"}`,
         `  - Include rubric/solution steps: ${s.includeRubric ? "true" : "false"}`,
+        s.timeLimitMinutes ? `  - Section time limit: ${s.timeLimitMinutes} minutes${s.enforceSectionTimer ? " (strict)" : ""}` : null,
+        s.numberingStyle ? `  - Numbering style: ${s.numberingStyle}` : null,
         s.customPrompt ? `  - Section instructions: ${s.customPrompt}` : null,
       ]
         .filter(Boolean)
@@ -100,14 +102,16 @@ SECTIONS & MARKING SCHEMES
 ${safeSections}
 
 ${blueprint.finalCustomPrompt ? `FINAL CUSTOM PROMPT\n${blueprint.finalCustomPrompt}\n` : ""}
-QUESTION TYPE RULES
+QUESTION TYPE & MATH FORMATTING RULES
+- Use KaTeX-compatible LaTeX for ALL mathematical expressions: inline \`$...$\` and display \`$$...$$\` (escape backslashes cleanly inside JSON strings).
+- Include Roman numeral sub-parts \`subParts: [{ "id": "sp1", "label": "(i)", "prompt": "...", "marks": 2 }]\` when multi-part proofs/derivations improve clarity.
 - "mcq": 4 options prefixed "A) ", "B) ", "C) ", "D) ". Set correctAnswer to "A", "B", "C", or "D".
 - "msq": 4 options prefixed "A) ".."D) ". Set correctAnswer to an array of letters e.g. ["A", "C"].
 - "box_answer": integer/numeric/concise box expression. Set correctAnswer to exact string, optional numericTolerance (e.g. 0.01).
 - "fill_blank": place "___" once per blank inside prompt (set blanksCount). Set correctAnswer to array of blank strings in order.
 - "one_line": short factual/conceptual line. Set correctAnswer and optional acceptedAnswers array.
-- "short" / "long" / "proof": include crisp rubric & solutionSteps. For "proof", include diagramNote if a sketch/diagram helps, and set allowSolutionUpload: true.
-- Honor the EXACT marking numbers even when unusual (e.g. positive +0.3 for incorrect answers).
+- "short" / "long" / "proof": include crisp rubric, rubricCriteria array with point weights, & solutionSteps. For "proof", include diagramNote if a sketch/diagram helps, and set allowSolutionUpload: true.
+- Honor the EXACT marking numbers even when unusual or formula-based.
 
 OUTPUT FORMAT
 Return ONLY one valid JSON object inside a single \`\`\`json code block matching this exact schema (no trailing commas, no markdown outside the block):
@@ -190,22 +194,71 @@ export function buildCheckingPrompt(
   }>,
   localFirstName?: string
 ): string {
+  const fullContext = {
+    examName: paper.examName,
+    topic: paper.topic,
+    authorType: paper.authorType ?? "ai",
+    difficultyLabel: paper.difficultyLabel,
+    durationMinutes: paper.durationMinutes,
+    generalInstructions: paper.generalInstructions,
+    originalGenerationBlueprint: paper.sourceBlueprint
+      ? {
+          syllabusChapters: paper.sourceBlueprint.chapters,
+          syllabusNotes: paper.sourceBlueprint.syllabusNotes,
+          difficultyPreset: paper.sourceBlueprint.difficultyPreset,
+          difficultyMix: paper.sourceBlueprint.difficultyMix,
+          difficultyCustomPrompt: paper.sourceBlueprint.difficultyCustomPrompt,
+          finalCustomPrompt: paper.sourceBlueprint.finalCustomPrompt,
+        }
+      : null,
+    paperStructureOverview: paper.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      questionType: s.questionType,
+      timeLimitMinutes: s.timeLimitMinutes,
+      marking: s.marking,
+      questionCount: s.questions.length,
+    })),
+  };
+
   const payload = items.map(({ section, question, attempt, hasImage }) => ({
     questionId: question.id,
     number: question.number,
+    sectionTitle: section.title,
     type: question.type,
     prompt: question.prompt,
-    rubric: question.rubric ?? question.solutionSteps ?? "Grade rigor, clarity, and correctness.",
-    marking: section.marking,
+    romanSubParts: question.subParts?.map((sp, i) => ({
+      label: sp.label || `(${["i","ii","iii","iv","v","vi","vii","viii"][i] ?? i + 1})`,
+      prompt: sp.prompt,
+      marks: sp.marks,
+      authorExpectedAnswer: sp.correctAnswer,
+      authorSolution: sp.solution,
+      studentSubPartAnswer: attempt?.subPartAnswers?.[sp.id] ?? "",
+    })),
+    authorCorrectAnswer: question.correctAnswer,
+    authorSolutionSteps: question.solutionSteps,
+    rubric: question.rubric ?? "Grade rigor, clarity, notation, and mathematical correctness.",
+    rubricCriteria: question.rubricCriteria ?? section.marking.rubricCriteria,
+    effectiveMarking: question.markingOverride ?? section.marking,
+    usesCustomQuestionOverride: Boolean(question.markingOverride),
     studentTypedAnswer: attempt?.textAnswer ?? "",
     studentNotesForChecker: attempt?.solutionNotes ?? "",
     hasUploadedSolutionImage: hasImage,
   }));
 
-  const raw = `You are a fair, rigorous examiner grading "${paper.examName}".
-Address the learner strictly using the placeholder ${NAME_TOKEN} — never ask for or guess a real name.
-Apply each question's exact marking scheme (correct, incorrect — which can be negative, zero, or positive — skipped, and partialRule).
-Inspect any attached handwritten/diagram solution photos carefully for proof steps and notation.
+  const raw = `You are a fair, expert senior examiner grading a paper (${paper.authorType === "human" ? "Human-Authored" : "AI-Generated"}) titled "${paper.examName}".
+
+PRIVACY RULE:
+- Address the learner strictly using the literal placeholder ${NAME_TOKEN}. Never ask for or guess a real name.
+
+FULL GENERATION & PAPER CONTEXT:
+${JSON.stringify(fullContext, null, 2)}
+
+GRADING INSTRUCTIONS:
+- Use the full blueprint/syllabus/difficulty context, author solution steps, rubric criteria, Roman sub-parts, and each item's effectiveMarking (including custom formulas, negative/positive wrong rules, grace allowances, or partial rules).
+- Inspect any attached handwritten solution/diagram photos carefully for proof steps, equations, and geometry.
+- Format any equations in your feedback with clean KaTeX LaTeX ($...$ inline, $$...$$ display).
+- Be specific about what earned marks, what lost marks, and one concrete tip to improve.
 
 ITEMS TO GRADE:
 ${JSON.stringify(payload, null, 2)}
@@ -216,7 +269,7 @@ Return ONLY valid JSON:
     {
       "questionId": "q_id",
       "awarded": 4.5,
-      "feedback": "Clear, encouraging, step-by-step feedback for ${NAME_TOKEN}."
+      "feedback": "Step-by-step evaluation for ${NAME_TOKEN} referencing each rubric criterion and Roman sub-part where present."
     }
   ]
 }`;
@@ -275,6 +328,21 @@ export function parseGeneratedPaperReply(
         : ["Answer all sections following the marking rule printed above each section."],
       difficultyLabel:
         typeof parsed.difficultyLabel === "string" ? parsed.difficultyLabel : "custom",
+      authorType: parsed.authorType === "human" ? "human" : "ai",
+      origin:
+        parsed.origin === "past_paper_converted" ||
+        parsed.origin === "similar_from_past" ||
+        parsed.origin === "human_authored"
+          ? parsed.origin
+          : "generated",
+      ...(parsed.timeFormat === "mm:ss" ||
+      parsed.timeFormat === "hh:mm:ss" ||
+      parsed.timeFormat === "compact"
+        ? { timeFormat: parsed.timeFormat }
+        : {}),
+      ...(parsed.security && typeof parsed.security === "object"
+        ? { security: parsed.security }
+        : {}),
       generatedBy: {
         mode: meta.mode,
         provider: meta.provider,

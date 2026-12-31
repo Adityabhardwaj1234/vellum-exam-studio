@@ -15,10 +15,18 @@ import { evaluateMarkingFormula } from "../src/lib/formulaEngine";
 import { gradeQuestionAuto, scorePaper } from "../src/lib/scoring";
 import { applyLocalSectionCommand } from "../src/lib/sectionParser";
 import {
+  buildCheckingPrompt,
   parseGeneratedPaperReply,
   parsePastPaperAnalysisReply,
 } from "../src/lib/promptBuilder";
-import { SAMPLE_DEMO_PAPER, STARTER_SECTIONS } from "../src/lib/sampleData";
+import {
+  SAMPLE_DEMO_PAPER,
+  STARTER_SECTIONS,
+  createStarterBlueprint,
+  createStarterHumanPaper,
+} from "../src/lib/sampleData";
+import { formatQuestionLabel, formatTimer, toRoman } from "../src/lib/roman";
+import { ExamPaper } from "../src/lib/types";
 
 test("privacy: normalizes to first name and scrubs/hydrates <name>", () => {
   assert.equal(normalizeFirstName("  Priya Sharma  "), "Priya");
@@ -162,6 +170,9 @@ test("promptBuilder: parses generated paper and past-paper analysis JSON cleanly
   const paperReply = `Sure <name>!\n\`\`\`json\n{"version":1,"id":"p_1","examName":"Quiz","topic":"Math","durationMinutes":20,"generalInstructions":["Check units",],"difficultyLabel":"Standard","sections":[{"id":"s1","title":"A","questionType":"mcq","marking":{"correct":2,"incorrect":-0.5,"skipped":0},"questions":[{"id":"q1","number":1,"type":"mcq","prompt":"2+2?","options":["A) 3","B) 4"],"correctAnswer":"B"}]}]}\n\`\`\``;
   const parsed = parseGeneratedPaperReply(paperReply, { mode: "agent", provider: "claude" });
   assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.paper.authorType, "ai");
+  }
 
   const analysisReply = `\`\`\`json\n{"examName":"Midterm 2024","topic":"Mechanics","durationMinutes":60,"inferredSyllabusSummary":"Torques and SHM.","chapters":[{"id":"c1","chapter":"Torque","referenceBook":"Kleppner","whereToFind":"Ch 6","weightage":100}],"difficultyPreset":"challenging","difficultyMix":{"easy":10,"medium":40,"hard":40,"hots":10},"sections":[{"id":"s1","title":"Section A","questionType":"mcq","questionCount":5,"marking":{"correct":4,"incorrect":-1,"skipped":0},"allowSolutionUpload":false,"includeRubric":true}]}\n\`\`\``;
   const parsedAnalysis = parsePastPaperAnalysisReply(analysisReply, {
@@ -173,4 +184,153 @@ test("promptBuilder: parses generated paper and past-paper analysis JSON cleanly
     assert.equal(parsedAnalysis.analysis.examName, "Midterm 2024");
     assert.equal(parsedAnalysis.analysis.chapters[0].chapter, "Torque");
   }
+});
+
+test("roman: formats Roman numerals, question labels, and timer strings", () => {
+  assert.equal(toRoman(1, true), "i");
+  assert.equal(toRoman(4, true), "iv");
+  assert.equal(toRoman(9, false), "IX");
+  assert.equal(toRoman(42, false), "XLII");
+  assert.equal(formatQuestionLabel(2, "roman_lower"), "(ii)");
+  assert.equal(formatQuestionLabel(3, "roman_upper"), "III");
+  assert.equal(formatQuestionLabel(1, "alpha"), "a");
+  assert.equal(formatQuestionLabel(5, "arabic"), "Q5");
+  assert.equal(formatTimer(3725, "mm:ss"), "62:05");
+  assert.equal(formatTimer(3725, "hh:mm:ss"), "01:02:05");
+  assert.equal(formatTimer(3725, "compact"), "1h 2m");
+  assert.equal(formatTimer(95, "compact"), "1m 35s");
+});
+
+test("scoring: respects per-question markingOverride, Roman subParts sum, and checked_human preservation", () => {
+  const humanPaper = createStarterHumanPaper();
+  const basePaper: ExamPaper = {
+    ...humanPaper,
+    sections: [
+      {
+        id: "s_mix",
+        title: "Mixed Override Section",
+        questionType: "mcq",
+        marking: {
+          correct: 2,
+          incorrect: -0.5,
+          skipped: 0,
+          customFormula: "correct * 2 - incorrect * 0.5",
+        },
+        questions: [
+          {
+            id: "q_ovr",
+            number: 1,
+            type: "mcq",
+            prompt: "Override check",
+            options: ["A) 1", "B) 2"],
+            correctAnswer: "B",
+            markingOverride: { correct: 5, incorrect: -2, skipped: 0 },
+          },
+          {
+            id: "q_sub",
+            number: 2,
+            type: "proof",
+            prompt: "Multi-part proof",
+            subParts: [
+              { id: "sp1", prompt: "Part (i)", marks: 3 },
+              { id: "sp2", prompt: "Part (ii)", marks: 4 },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  // Per-question override gives +5 / -2 instead of section +2 / -0.5
+  const rightOvr = gradeQuestionAuto(basePaper.sections[0].questions[0], basePaper.sections[0].marking, {
+    questionId: "q_ovr",
+    selectedOption: "B) 2",
+  });
+  assert.equal(rightOvr.awarded, 5);
+  assert.equal(rightOvr.maxMarks, 5);
+
+  const wrongOvr = gradeQuestionAuto(basePaper.sections[0].questions[0], basePaper.sections[0].marking, {
+    questionId: "q_ovr",
+    selectedOption: "A) 1",
+  });
+  assert.equal(wrongOvr.awarded, -2);
+
+  // Roman subParts answer marks question non-empty & maxMarks sums subParts (3+4=7)
+  const subAttempt = gradeQuestionAuto(basePaper.sections[0].questions[1], basePaper.sections[0].marking, {
+    questionId: "q_sub",
+    subPartAnswers: { sp1: "My derivation for part (i)" },
+  });
+  assert.equal(subAttempt.status, "pending_ai");
+  assert.equal(subAttempt.maxMarks, 7);
+
+  // scorePaper preserves checked_human inside a customFormula section too
+  const scored = scorePaper(
+    basePaper,
+    {
+      q_ovr: { questionId: "q_ovr", selectedOption: "B) 2" },
+      q_sub: { questionId: "q_sub", subPartAnswers: { sp1: "Answer" } },
+    },
+    {
+      q_sub: {
+        questionId: "q_sub",
+        status: "checked_human",
+        awarded: 6,
+        maxMarks: 7,
+        feedback: "Great induction step",
+        checkedBy: "human",
+      },
+    }
+  );
+  assert.equal(scored.grades.q_sub.status, "checked_human");
+  assert.equal(scored.grades.q_sub.awarded, 6);
+  assert.equal(scored.counts.checkedAi, 1);
+  // customFormula gives 1*2 = 2, plus human subjective 6 => 8
+  assert.equal(scored.sectionBreakdown[0].awarded, 8);
+});
+
+test("promptBuilder: buildCheckingPrompt embeds full blueprint context, Roman sub-parts, and override flag", () => {
+  const blueprint = createStarterBlueprint();
+  blueprint.finalCustomPrompt = "Require rigorous convergence checks.";
+  const paper: ExamPaper = {
+    ...SAMPLE_DEMO_PAPER,
+    sourceBlueprint: blueprint,
+    sections: [
+      {
+        ...SAMPLE_DEMO_PAPER.sections[2],
+        questions: [
+          {
+            ...SAMPLE_DEMO_PAPER.sections[2].questions[1],
+            markingOverride: { correct: 6, incorrect: 0, skipped: 0 },
+          },
+        ],
+      },
+    ],
+  };
+
+  const q = paper.sections[0].questions[0];
+  const prompt = buildCheckingPrompt(
+    paper,
+    [
+      {
+        section: paper.sections[0],
+        question: q,
+        attempt: {
+          questionId: q.id,
+          subPartAnswers: {
+            [q.subParts![0].id]: "By symmetry E is radial.",
+          },
+        },
+        hasImage: false,
+      },
+    ],
+    "Priya"
+  );
+
+  assert.match(prompt, /originalGenerationBlueprint/);
+  assert.match(prompt, /Require rigorous convergence checks/);
+  assert.match(prompt, /romanSubParts/);
+  assert.match(prompt, /By symmetry E is radial/);
+  assert.match(prompt, /"usesCustomQuestionOverride": true/);
+  assert.equal(containsLocalName(prompt, "Priya"), false);
+  assert.match(prompt, /<name>/);
 });

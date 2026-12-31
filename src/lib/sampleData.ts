@@ -251,7 +251,15 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
     "Your name never left this device: the AI emitted a placeholder token and Vellum filled it in locally.",
   ],
   difficultyLabel: "Challenging",
+  authorType: "ai",
   origin: "generated",
+  timeFormat: "mm:ss",
+  security: {
+    preventSelection: true,
+    shieldOnBlur: true,
+    watermark: true,
+    blockPrintShortcut: false,
+  },
   generatedBy: {
     mode: "api",
     provider: "claude",
@@ -264,6 +272,8 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
       title: "Section A — Conceptual Choice (Custom Grace Rule)",
       instructions: "+2 correct · −0.5 wrong, with your first wrong answer forgiven automatically.",
       questionType: "mcq",
+      timeLimitMinutes: 8,
+      numberingStyle: "arabic",
       marking: {
         correct: 2,
         incorrect: -0.5,
@@ -279,7 +289,7 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           number: 1,
           type: "mcq",
           prompt:
-            "A neutral conducting sphere contains an off-center spherical cavity holding a point charge +q. How is the induced charge distributed on the outer surface of the sphere?",
+            "A neutral conducting sphere contains an off-center spherical cavity holding a point charge $+q$. How is the induced charge distributed on the outer surface of the sphere?",
           options: [
             "A) Concentrated directly nearest to the cavity charge",
             "B) Uniformly distributed over the entire outer surface",
@@ -287,9 +297,9 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
             "D) Dipole pattern with net zero charge",
           ],
           correctAnswer: "B",
-          hint: "Apply Gauss's law inside the conductor, then note the conductor is an equipotential shielding the exterior.",
+          hint: "Apply Gauss's law $\\oint \\vec{E}\\cdot d\\vec{A} = q_{\\text{enc}}/\\varepsilon_0$ inside the conductor.",
           solutionSteps:
-            "Charge −q sits non-uniformly on the cavity wall to cancel E inside the conductor. The outer surface sees zero internal asymmetry and spreads +q uniformly to stay equipotential.",
+            "Charge $-q$ sits non-uniformly on the cavity wall to cancel $\\vec{E}$ inside the conductor. The outer surface sees zero internal asymmetry and spreads $+q$ uniformly.",
           chapterTag: "Gauss's Law",
           difficulty: "medium",
         },
@@ -298,12 +308,17 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           number: 2,
           type: "mcq",
           prompt:
-            "Two infinite parallel planes carry uniform surface densities +σ and −σ. What is the magnitude of the electric field in the exterior region beyond the positive plane?",
-          options: ["A) σ / ε₀", "B) σ / (2ε₀)", "C) 0", "D) 2σ / ε₀"],
+            "Two infinite parallel planes carry uniform surface densities $+\\sigma$ and $-\\sigma$. What is $|\\vec{E}|$ in the exterior region beyond the positive plane?",
+          options: [
+            "A) $\\frac{\\sigma}{\\varepsilon_0}$",
+            "B) $\\frac{\\sigma}{2\\varepsilon_0}$",
+            "C) $0$",
+            "D) $\\frac{2\\sigma}{\\varepsilon_0}$",
+          ],
           correctAnswer: "C",
           hint: "Superpose the uniform fields created individually by each sheet.",
           solutionSteps:
-            "Each plane creates a constant field of σ/(2ε₀) pointing away from +σ and toward −σ; outside the pair they point oppositely and cancel identically.",
+            "Each plane creates a constant field of $\\frac{\\sigma}{2\\varepsilon_0}$ pointing oppositely outside the pair, canceling identically to $0$.",
           chapterTag: "Superposition",
           difficulty: "easy",
         },
@@ -314,6 +329,8 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
       title: "Section B — Multi-Select, Box & Fill",
       instructions: "Partial credit enabled on MSQ (+1 per right pick if no wrong option chosen).",
       questionType: "msq",
+      timeLimitMinutes: 12,
+      numberingStyle: "arabic",
       marking: {
         correct: 4,
         incorrect: -1,
@@ -329,16 +346,16 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           number: 3,
           type: "msq",
           prompt:
-            "Which statements are strictly true for any static electrostatic field E in free space?",
+            "Which statements are strictly true for any static electrostatic field $\\vec{E}$ in free space?",
           options: [
-            "A) Its line integral around every closed loop vanishes.",
-            "B) Its divergence equals ρ / ε₀ at every point.",
-            "C) Electric field lines may form closed loops in charge-free regions.",
-            "D) Adding a constant to the scalar potential leaves E unchanged.",
+            "A) Its closed line integral satisfies $\\oint \\vec{E}\\cdot d\\vec{\\ell} = 0$.",
+            "B) Its divergence satisfies $\\nabla \\cdot \\vec{E} = \\frac{\\rho}{\\varepsilon_0}$.",
+            "C) Electric field lines form closed loops in charge-free regions.",
+            "D) Shifting potential $V \\mapsto V + C$ leaves $\\vec{E} = -\\nabla V$ unchanged.",
           ],
           correctAnswer: ["A", "B", "D"],
           solutionSteps:
-            "Electrostatic fields are conservative (∇ × E = 0), satisfy Gauss's law (∇ · E = ρ/ε₀), and depend only on −∇V so constant shifts cancel.",
+            "Electrostatic fields are conservative ($\\nabla \\times \\vec{E} = 0$), satisfy Gauss's law, and depend only on $-\\nabla V$.",
           chapterTag: "Electrostatic Potential",
           difficulty: "medium",
         },
@@ -347,13 +364,13 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           number: 4,
           type: "box_answer",
           prompt:
-            "A point charge of q = 2 × 10⁻⁶ C sits at the center of a cube of edge 0.4 m. Calculate the electric flux through a SINGLE face of the cube (in 10⁴ N·m²/C, rounded to 2 decimals; take ε₀ = 8.85 × 10⁻¹²).",
+            "A point charge $q = 2 \\times 10^{-6}\\text{ C}$ sits at the center of a cube of edge $0.4\\text{ m}$. Calculate the flux $\\Phi_E$ through a SINGLE face (in $10^4\\text{ N}\\cdot\\text{m}^2/\\text{C}$, take $\\varepsilon_0 = 8.85 \\times 10^{-12}$).",
           correctAnswer: "3.77",
           acceptedAnswers: ["3.76", "3.77", "3.78"],
           numericTolerance: 0.05,
-          hint: "Compute total flux q/ε₀ and divide by the number of symmetric cube faces.",
+          hint: "Compute $\\Phi_{\\text{total}} = q/\\varepsilon_0$ and divide by $6$ symmetric faces.",
           solutionSteps:
-            "Total flux = q / ε₀ ≈ 2.260 × 10⁵ N·m²/C. By cubic symmetry, one face receives 1/6 of the flux ≈ 3.77 × 10⁴ N·m²/C.",
+            "$$\\Phi_{\\text{face}} = \\frac{q}{6\\varepsilon_0} = \\frac{2\\times 10^{-6}}{6(8.85\\times 10^{-12})} \\approx 3.77 \\times 10^4\\text{ N}\\cdot\\text{m}^2/\\text{C}$$",
           chapterTag: "Gauss's Law",
           difficulty: "hard",
         },
@@ -366,7 +383,7 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           blanksCount: 2,
           correctAnswer: ["zero", "equipotential"],
           solutionSteps:
-            "Mobile charges rearrange until E = 0 everywhere inside, ensuring V is constant (equipotential) throughout.",
+            "Mobile charges rearrange until $\\vec{E} = 0$ everywhere inside, ensuring $V$ is constant throughout.",
           chapterTag: "Conductors",
           difficulty: "easy",
         },
@@ -383,7 +400,7 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
             "two values of potential at the same point",
           ],
           solutionSteps:
-            "An intersection would assign two distinct scalar potential values to the exact same point in space, contradicting uniqueness of V.",
+            "An intersection would assign two distinct scalar potential values to the exact same point in space, contradicting uniqueness of $V$.",
           chapterTag: "Electrostatic Potential",
           difficulty: "easy",
         },
@@ -395,6 +412,8 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
       instructions:
         "Tick rubric steps to self-grade immediately, or upload a solution photo for AI evaluation.",
       questionType: "proof",
+      timeLimitMinutes: 15,
+      numberingStyle: "roman_upper",
       marking: {
         correct: 5,
         incorrect: 0,
@@ -415,7 +434,7 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
             { id: "c7_3", label: "Notes independence from shell thickness/shape", points: 1 },
           ],
           solutionSteps:
-            "External fields push free electrons on the outer surface until the induced surface field cancels the external field identically inside the conductor and cavity.",
+            "External fields push free electrons on the outer surface until the induced field cancels the external field identically inside the conductor and cavity.",
           chapterTag: "Conductors",
           difficulty: "medium",
         },
@@ -424,18 +443,34 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
           number: 8,
           type: "proof",
           prompt:
-            "Prove using Gauss's law that an infinite straight line of uniform linear charge density λ produces an electric field E(r) = λ / (2πε₀r) directed radially outward. Sketch your coaxial cylindrical Gaussian surface.",
+            "Using Gauss's law, analyze an infinite straight line of uniform linear charge density $\\lambda$:",
+          subParts: [
+            {
+              id: "sp_8_i",
+              label: "(i)",
+              prompt: "State the symmetry argument and define the coaxial Gaussian surface of radius $r$ and length $L$.",
+              marks: 2,
+              solution: "By translational and azimuthal symmetry, $\\vec{E} = E(r)\\hat{r}$. Use a coaxial cylinder of radius $r$, length $L$.",
+            },
+            {
+              id: "sp_8_ii",
+              label: "(ii)",
+              prompt: "Prove that $$\\vec{E}(r) = \\frac{\\lambda}{2\\pi\\varepsilon_0 r}\\hat{r}$$ explaining why the flat end caps contribute zero flux.",
+              marks: 3,
+              solution: "On flat caps $\\vec{E}\\perp d\\vec{A}$, so flux is 0. Curved surface gives $E(2\\pi r L) = \\frac{\\lambda L}{\\varepsilon_0}$.",
+            },
+          ],
           diagramNote:
-            "Optional: upload a crisp photo showing your coaxial cylinder of radius r, length L, end-cap normals, and curved surface normal.",
+            "Optional: upload a crisp photo showing your coaxial cylinder of radius $r$, length $L$, and surface normals.",
           rubricCriteria: [
-            { id: "c8_1", label: "Symmetry argument (radial E depending only on r)", points: 1 },
+            { id: "c8_1", label: "Symmetry argument (radial $\\vec{E}(r)$)", points: 1 },
             { id: "c8_2", label: "Coaxial Gaussian cylinder defined/sketched", points: 1 },
-            { id: "c8_3", label: "Shows zero flux across flat end caps (E ⟂ dA)", points: 1 },
-            { id: "c8_4", label: "Curved integral E·2πrL = λL/ε₀ solved", points: 1 },
-            { id: "c8_5", label: "Final vector form λ/(2πε₀r) r̂", points: 1 },
+            { id: "c8_3", label: "Zero flux across flat end caps ($\\vec{E} \\perp d\\vec{A}$)", points: 1 },
+            { id: "c8_4", label: "Curved integral $E\\cdot 2\\pi rL = \\lambda L/\\varepsilon_0$", points: 1 },
+            { id: "c8_5", label: "Final vector form $\\frac{\\lambda}{2\\pi\\varepsilon_0 r}\\hat{r}$", points: 1 },
           ],
           solutionSteps:
-            "By translational and azimuthal symmetry, E = E(r)r̂. Choose a cylinder of radius r and length L. Flux through end caps is 0 because E ⟂ dA. Curved area flux is E(2πrL) = Q_enc/ε₀ = λL/ε₀, giving E = λ/(2πε₀r)r̂.",
+            "$$\\oint \\vec{E}\\cdot d\\vec{A} = E(2\\pi rL) = \\frac{\\lambda L}{\\varepsilon_0} \\implies \\vec{E}(r) = \\frac{\\lambda}{2\\pi\\varepsilon_0 r}\\hat{r}$$",
           chapterTag: "Gauss's Law",
           difficulty: "hard",
           allowSolutionUpload: true,
@@ -444,6 +479,93 @@ export const SAMPLE_DEMO_PAPER: ExamPaper = {
     },
   ],
 };
+
+export function createStarterHumanPaper(): ExamPaper {
+  return {
+    version: 1,
+    id: `human_${Date.now().toString(36)}`,
+    examName: "Calculus & Series Practice Set",
+    topic: "Mathematics · Human-Authored",
+    durationMinutes: 30,
+    timeFormat: "mm:ss",
+    greetingNote: "Welcome, <name>. This paper was authored directly in Vellum's Human Studio.",
+    generalInstructions: [
+      "Show clean mathematical steps using LaTeX notation where helpful.",
+      "Both human examiner grading and full-context AI grading are enabled.",
+    ],
+    difficultyLabel: "Custom",
+    authorType: "human",
+    origin: "human_authored",
+    security: {
+      preventSelection: true,
+      shieldOnBlur: true,
+      watermark: true,
+      blockPrintShortcut: false,
+    },
+    generatedBy: {
+      mode: "agent",
+      provider: "claude",
+      generatedAt: Date.now(),
+    },
+    sections: [
+      {
+        id: "hsec_a",
+        title: "Section A — Quick Concept Checks",
+        questionType: "mcq",
+        timeLimitMinutes: 10,
+        numberingStyle: "arabic",
+        marking: { correct: 2, incorrect: -0.5, skipped: 0 },
+        allowSolutionUpload: false,
+        questions: [
+          {
+            id: "hq_1",
+            number: 1,
+            type: "mcq",
+            prompt: "Evaluate the limit $$\\lim_{x \\to 0} \\frac{\\sin(3x)}{x}$$",
+            options: ["A) $0$", "B) $1$", "C) $3$", "D) $\\infty$"],
+            correctAnswer: "C",
+            solutionSteps: "Using $\\lim_{u\\to 0} \\frac{\\sin u}{u} = 1$, multiply top and bottom by $3$ to get $3$.",
+          },
+        ],
+      },
+      {
+        id: "hsec_b",
+        title: "Section B — Structured Proof",
+        questionType: "proof",
+        timeLimitMinutes: 20,
+        numberingStyle: "roman_upper",
+        marking: { correct: 5, incorrect: 0, skipped: 0, partialMode: "rubric" },
+        allowSolutionUpload: true,
+        questions: [
+          {
+            id: "hq_2",
+            number: 2,
+            type: "proof",
+            prompt: "Investigate convergence of the harmonic and $p$-series:",
+            subParts: [
+              {
+                id: "hsp_1",
+                label: "(i)",
+                prompt: "Show using the integral test that $\\sum_{n=1}^{\\infty} \\frac{1}{n^2}$ converges.",
+                marks: 3,
+                solution: "$\\int_1^{\\infty} x^{-2}\\,dx = 1 < \\infty$, so the series converges.",
+              },
+              {
+                id: "hsp_2",
+                label: "(ii)",
+                prompt: "State for which real values of $p$ the series $\\sum_{n=1}^{\\infty} \\frac{1}{n^p}$ diverges.",
+                marks: 2,
+                solution: "Diverges for all $p \\le 1$.",
+              },
+            ],
+            solutionSteps: "Compare $\\frac{1}{n^p}$ with $\\int_1^\\infty x^{-p}\\,dx$.",
+            allowSolutionUpload: true,
+          },
+        ],
+      },
+    ],
+  };
+}
 
 export const SAMPLE_PAST_PAPER_ANALYSIS: PastPaperAnalysis = {
   examName: "2024 Classical Mechanics & Oscillations Mid-Term",

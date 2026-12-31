@@ -8,7 +8,8 @@ import { loadProfile } from "@/lib/storage";
 import styles from "./SiteHeader.module.css";
 
 const NAV_LINKS = [
-  { href: "/studio", label: "Studio" },
+  { href: "/studio", label: "AI Studio" },
+  { href: "/create", label: "Build Paper" },
   { href: "/library", label: "Library" },
   { href: "/settings", label: "Settings" },
 ];

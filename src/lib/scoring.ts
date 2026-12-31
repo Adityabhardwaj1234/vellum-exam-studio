@@ -51,6 +51,12 @@ function parseNumeric(value: string): number | null {
 
 function isAttemptEmpty(question: QuestionItem, attempt?: QuestionAttempt): boolean {
   if (!attempt) return true;
+  if (
+    attempt.subPartAnswers &&
+    Object.values(attempt.subPartAnswers).some((v) => v.trim().length > 0)
+  ) {
+    return false;
+  }
   switch (question.type) {
     case "mcq":
       return !attempt.selectedOption;
@@ -77,16 +83,20 @@ export function extractOptionLetter(optionOrValue: string): string {
 
 /**
  * Deterministic auto-grader supporting arbitrary linear, partial-credit,
- * rubric-checklist self-grading, and custom formula overrides.
+ * rubric-checklist self-grading, per-question markingOverride, and custom formulas.
  */
 export function gradeQuestionAuto(
   question: QuestionItem,
-  marking: MarkingScheme,
+  sectionMarking: MarkingScheme,
   attempt?: QuestionAttempt
 ): QuestionGrade {
+  const marking = question.markingOverride ?? sectionMarking;
   const criteria = question.rubricCriteria ?? marking.rubricCriteria ?? [];
+  const subPartsSum = question.subParts?.reduce((s, sp) => s + (sp.marks ?? 0), 0) ?? 0;
   const maxMarks = roundMark(
-    criteria.length > 0 && question.type === "proof"
+    subPartsSum > 0 && !question.markingOverride
+      ? subPartsSum
+      : criteria.length > 0 && (question.type === "proof" || question.type === "long")
       ? criteria.reduce((sum, c) => sum + c.points, 0)
       : marking.correct
   );
@@ -384,7 +394,7 @@ export function scorePaper(
     for (const q of section.questions) {
       const prior = existingAiGrades?.[q.id];
       const grade =
-        prior && prior.checkedBy === "ai"
+        prior && (prior.checkedBy === "ai" || prior.checkedBy === "human")
           ? prior
           : gradeQuestionAuto(q, section.marking, answers[q.id]);
 
@@ -407,7 +417,7 @@ export function scorePaper(
       } else if (grade.status === "pending_ai") {
         counts.pendingAi++;
         secPending++;
-      } else if (grade.status === "checked_ai") {
+      } else if (grade.status === "checked_ai" || grade.status === "checked_human") {
         counts.checkedAi++;
       }
 
@@ -449,10 +459,12 @@ export function scorePaper(
         wrong_after_grace: Math.max(0, secIncorrect - grace),
       });
       if (formulaRes.ok) {
-        // Keep AI-graded or self-checked subjective points added on top if section mixes types
+        // Keep AI-graded, human-graded, or self-checked subjective points added on top if section mixes types
         const subjectivePoints = section.questions.reduce((sum, q) => {
           const g = grades[q.id];
-          return g && (g.checkedBy === "ai" || g.checkedBy === "self") ? sum + g.awarded : sum;
+          return g && (g.checkedBy === "ai" || g.checkedBy === "human" || g.checkedBy === "self")
+            ? sum + g.awarded
+            : sum;
         }, 0);
         secAwarded = formulaRes.value + subjectivePoints;
         ruleNotes.push(`Formula: ${section.marking.customFormula}`);

@@ -311,6 +311,10 @@ export async function generatePaperWithApi(params: {
       ok: true,
       paper: {
         ...parsed.paper,
+        authorType: "ai",
+        origin: "generated",
+        timeFormat: params.blueprint.timeFormat ?? parsed.paper.timeFormat,
+        security: params.blueprint.security ?? parsed.paper.security,
         sourceBlueprint: {
           ...params.blueprint,
           attachments: params.blueprint.attachments,

@@ -7,6 +7,7 @@ import {
   Calculator,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
   Image as ImageIcon,
   Plus,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   AppMode,
+  NumberingStyle,
   PartialMode,
   ProviderId,
   QuestionType,
@@ -347,6 +349,11 @@ export function SectionBuilder({
                     <span className={`chip mono ${sec.marking.customFormula ? "chip-accent" : sec.marking.incorrect < 0 ? "chip-danger" : ""}`}>
                       {formatMarkingSummary(sec.marking)}
                     </span>
+                    {sec.timeLimitMinutes ? (
+                      <span className="chip mono">
+                        <Clock size={12} aria-hidden="true" /> {sec.timeLimitMinutes}m
+                      </span>
+                    ) : null}
                     {sec.allowSolutionUpload ? (
                       <span className="chip chip-accent">
                         <ImageIcon size={12} aria-hidden="true" /> Photo Upload
@@ -455,7 +462,58 @@ export function SectionBuilder({
                         }
                       />
                     </div>
+                    <div className="field-group">
+                      <label htmlFor={`sec-time-${sec.id}`} className="field-label">
+                        Section Limit (min)
+                      </label>
+                      <input
+                        id={`sec-time-${sec.id}`}
+                        type="number"
+                        min={1}
+                        max={360}
+                        placeholder="Optional"
+                        value={sec.timeLimitMinutes ?? ""}
+                        onChange={(e) =>
+                          updateSection(sec.id, {
+                            timeLimitMinutes: e.target.value
+                              ? Math.max(1, Math.min(360, Number(e.target.value) || 1))
+                              : undefined,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor={`sec-num-${sec.id}`} className="field-label">
+                        Numbering Style
+                      </label>
+                      <select
+                        id={`sec-num-${sec.id}`}
+                        value={sec.numberingStyle ?? "arabic"}
+                        onChange={(e) =>
+                          updateSection(sec.id, {
+                            numberingStyle: e.target.value as NumberingStyle,
+                          })
+                        }
+                      >
+                        <option value="arabic">Q1, Q2, Q3…</option>
+                        <option value="roman_upper">I, II, III…</option>
+                        <option value="roman_lower">(i), (ii), (iii)…</option>
+                        <option value="alpha">a, b, c…</option>
+                      </select>
+                    </div>
                   </div>
+                  {sec.timeLimitMinutes ? (
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "0.84rem", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(sec.enforceSectionTimer)}
+                        onChange={(e) =>
+                          updateSection(sec.id, { enforceSectionTimer: e.target.checked })
+                        }
+                      />
+                      <span>Highlight section deadline strictly when its timer reaches zero</span>
+                    </label>
+                  ) : null}
 
                   {/* Question Type Selector */}
                   <div className="field-group">

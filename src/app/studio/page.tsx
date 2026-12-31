@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FolderOpen,
+  PenSquare,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -23,6 +24,7 @@ import {
   DifficultyPreset,
   ExamBlueprint,
   SyllabusChapter,
+  TimeFormat,
   UserProfile,
 } from "@/lib/types";
 import { DIFFICULTY_PRESETS, PROVIDERS } from "@/lib/providers";
@@ -297,6 +299,10 @@ export default function StudioPage() {
             <Link href="/settings" className="btn btn-ghost btn-sm">
               Change in Settings
             </Link>
+            <Link href="/create" className="btn btn-secondary btn-sm">
+              <PenSquare size={14} aria-hidden="true" />
+              Human Studio
+            </Link>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -471,6 +477,20 @@ export default function StudioPage() {
                       }
                     />
                   </div>
+                  <div className="field-group" style={{ maxWidth: "180px" }}>
+                    <label htmlFor="exam-time-format" className="field-label">
+                      Timer Format
+                    </label>
+                    <select
+                      id="exam-time-format"
+                      value={blueprint.timeFormat ?? "mm:ss"}
+                      onChange={(e) => update({ timeFormat: e.target.value as TimeFormat })}
+                    >
+                      <option value="mm:ss">MM:SS (e.g. 45:00)</option>
+                      <option value="hh:mm:ss">HH:MM:SS (01:30:00)</option>
+                      <option value="compact">Compact (1h 30m)</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="field-group">
                   <label htmlFor="exam-instructions" className="field-label">
@@ -479,10 +499,61 @@ export default function StudioPage() {
                   <input
                     id="exam-instructions"
                     type="text"
-                    placeholder="e.g. Round box answers to 2 decimals. Diagrams encouraged for proofs."
+                    placeholder="e.g. Round box answers to 2 decimals. Use LaTeX $...$ in notes if helpful."
                     value={blueprint.instructions ?? ""}
                     onChange={(e) => update({ instructions: e.target.value })}
                   />
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "16px",
+                    paddingTop: "4px",
+                  }}
+                >
+                  {(
+                    [
+                      { key: "preventSelection", label: "Block text selection & copy" },
+                      { key: "shieldOnBlur", label: "Blur shield on tab switch / capture keys" },
+                      { key: "watermark", label: "Subtle session watermark" },
+                      { key: "blockPrintShortcut", label: "Block Cmd/Ctrl+P shortcut" },
+                    ] as const
+                  ).map((item) => {
+                    const sec = blueprint.security ?? {
+                      preventSelection: true,
+                      shieldOnBlur: true,
+                      watermark: true,
+                      blockPrintShortcut: false,
+                    };
+                    return (
+                      <label
+                        key={item.key}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "7px",
+                          fontSize: "0.83rem",
+                          cursor: "pointer",
+                          color: "var(--ink-2)",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sec[item.key]}
+                          onChange={(e) =>
+                            update({
+                              security: {
+                                ...sec,
+                                [item.key]: e.target.checked,
+                              },
+                            })
+                          }
+                        />
+                        {item.label}
+                      </label>
+                    );
+                  })}
                 </div>
               </section>
 
@@ -812,6 +883,10 @@ export default function StudioPage() {
               setPasteError("");
               const withBlueprint = {
                 ...parsed.paper,
+                authorType: "ai" as const,
+                origin: "generated" as const,
+                timeFormat: blueprint.timeFormat ?? parsed.paper.timeFormat,
+                security: blueprint.security ?? parsed.paper.security,
                 sourceBlueprint: blueprint,
               };
               savePaper(withBlueprint);
